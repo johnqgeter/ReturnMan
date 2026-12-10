@@ -1,0 +1,69 @@
+/** Read-only vector as exposed by the simulation. World units are metres; +z is downfield. */
+export interface Vec3 {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+export interface Quat {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly w: number;
+}
+
+export type JukeRequest = 'left' | 'right' | 'none';
+
+/**
+ * What the player wants the Returner to do for one fixed step, in the Returner's world terms.
+ * - heading: desired facing as a yaw in radians; 0 faces downfield (+z), positive turns toward +x.
+ * - move: 1 runs forward along the heading, 0 stops, negative backpedals (clamped to [-1, 1]).
+ * - sprint: unlimited sprint while held and moving forward.
+ * - juke: requested Juke this step (applied by a later ticket).
+ */
+export interface ControlIntent {
+  readonly heading: number;
+  readonly move: number;
+  readonly sprint: boolean;
+  readonly juke: JukeRequest;
+}
+
+export const IDLE_INTENT: ControlIntent = { heading: 0, move: 0, sprint: false, juke: 'none' };
+
+export type ReturnPhase = 'waiting-for-kick' | 'ball-in-flight' | 'carrying' | 'ended';
+
+/** Stable identifier of a moving body; persists for the life of a Return. */
+export type BodyId = string;
+
+export interface BodySnapshot {
+  readonly id: BodyId;
+  readonly position: Vec3;
+  readonly rotation: Quat;
+}
+
+export interface WorldSnapshot {
+  /** Number of fixed steps advanced since the simulation was created. */
+  readonly step: number;
+  readonly phase: ReturnPhase;
+  readonly bodies: readonly BodySnapshot[];
+}
+
+/** Ordered domain events emitted by a step. Later tickets add kick, catch, contact and end events. */
+export type SimulationEvent = never;
+
+/** Port for persisting the best Return across sessions. */
+export interface BestReturnStore {
+  load(): number | null;
+  save(returnYards: number): void;
+}
+
+/**
+ * A static box of extra ground geometry placed on the field. The v1 field is flat; terrain
+ * describes steps, ramps and walls (for example, to exercise the character controller).
+ * `pitch` tilts the box about the x axis in radians; a negative pitch rises toward downfield.
+ */
+export interface TerrainBlock {
+  readonly center: Vec3;
+  readonly halfExtents: Vec3;
+  readonly pitch?: number;
+}
