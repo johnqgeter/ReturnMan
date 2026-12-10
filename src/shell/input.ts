@@ -13,13 +13,19 @@ export interface InputAdapter {
   /** Camera pitch from vertical mouse movement (presentation only, not part of the intent). */
   pitch(): number;
   isLocked(): boolean;
+  /**
+   * Whether the player asked for the next Return (Enter, or a click while playing) since the last
+   * call. Consumes the request.
+   */
+  takeNextReturnRequest(): boolean;
 }
 
 /**
  * Turns the mouse and W/A/S/D/Shift into a control intent in the Returner's world terms, and
  * owns pointer lock. Clicking `lockTarget` captures the mouse. A/D request a Juke left/right
  * (never strafing): one request per key press, delivered in the next intent. Esc (settings) is
- * wired by a later ticket; Space is deliberately unbound.
+ * wired by a later ticket; Space is deliberately unbound. Enter or a click while the mouse is captured
+ * requests the next Return.
  */
 export function createInputAdapter(
   lockTarget: HTMLElement,
@@ -33,9 +39,11 @@ export function createInputAdapter(
   let locked = false;
   // A Juke pressed since the last intent; consumed by the next intent so a held key Jukes once.
   let pendingJuke: JukeRequest = 'none';
+  let nextReturnRequested = false;
 
   lockTarget.addEventListener('click', () => {
     if (!locked) void lockTarget.requestPointerLock();
+    else nextReturnRequested = true;
   });
   document.addEventListener('pointerlockchange', () => {
     locked = document.pointerLockElement === lockTarget;
@@ -56,6 +64,7 @@ export function createInputAdapter(
     if (e.repeat) return;
     if (e.code === 'KeyA') pendingJuke = 'left';
     if (e.code === 'KeyD') pendingJuke = 'right';
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') nextReturnRequested = true;
   });
   window.addEventListener('keyup', (e) => held.delete(e.code));
   window.addEventListener('blur', () => held.clear());
@@ -76,5 +85,10 @@ export function createInputAdapter(
     heading: () => heading,
     pitch: () => pitch,
     isLocked: () => locked,
+    takeNextReturnRequest() {
+      const requested = nextReturnRequested;
+      nextReturnRequested = false;
+      return requested;
+    },
   };
 }

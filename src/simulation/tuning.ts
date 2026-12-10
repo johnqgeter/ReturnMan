@@ -29,6 +29,31 @@ export interface Tuning {
   readonly kickLateralSpreadYards: number;
   /** How much recent history the snapshot recorder keeps, in seconds (ADR 0002). */
   readonly recorderSeconds: number;
+  /**
+   * The catch zone: a sphere in front of the Returner's chest and hands. The catch is decided
+   * when the ball first enters it. Offsets are from the Returner's capsule centre, in metres.
+   */
+  readonly catchZone: { readonly radius: number; readonly forward: number; readonly up: number };
+  /** A Catch Score (0 to 1) at or above this is a clean catch; below it is a Muff. */
+  readonly catchScoreThreshold: number;
+  /**
+   * How much each part of the Catch Score counts; each part scores 0 to 1 and the weights should
+   * sum to 1. relativeSpeed: the ball's speed relative to the hands; contactAngle: how squarely
+   * the Returner faces the direction the ball comes from; approach: whether the Returner was
+   * moving toward the ball (standing still scores half).
+   */
+  readonly catchScoreWeights: {
+    readonly relativeSpeed: number;
+    readonly contactAngle: number;
+    readonly approach: number;
+  };
+  /**
+   * Ball speed relative to the hands (m/s) that still scores full marks, and the speed at which
+   * the relative-speed part falls to zero.
+   */
+  readonly catchRelativeSpeed: Range;
+  /** Contact angle (degrees between facing and the ball's incoming direction) scoring zero. */
+  readonly catchMaxContactAngleDegrees: number;
 }
 
 export const DEFAULT_TUNING: Tuning = {
@@ -45,4 +70,9 @@ export const DEFAULT_TUNING: Tuning = {
   kickHangTimeSeconds: { min: 3.8, max: 4.6 },
   kickLateralSpreadYards: 10,
   recorderSeconds: 6,
+  catchZone: { radius: 0.6, forward: 0.4, up: 0.35 },
+  catchScoreThreshold: 0.7,
+  catchScoreWeights: { relativeSpeed: 0.35, contactAngle: 0.35, approach: 0.3 },
+  catchRelativeSpeed: { min: 30, max: 38 },
+  catchMaxContactAngleDegrees: 90,
 };

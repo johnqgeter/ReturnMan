@@ -1,5 +1,6 @@
 import { createSimulation, STEP_SECONDS, type WorldSnapshot } from './simulation';
 import { createCameraRig } from './shell/camera';
+import { createHud } from './shell/hud';
 import { createInputAdapter } from './shell/input';
 import { interpolateBodies } from './shell/interpolate';
 import { createLocalStorageBestReturnStore } from './shell/local-storage-best-return-store';
@@ -18,6 +19,7 @@ async function boot() {
   });
   const renderer = createRenderer(document.body);
   const cameraRig = createCameraRig();
+  const hud = createHud(document.body);
   const input = createInputAdapter(document.body, (locked) => {
     overlay.classList.toggle('hidden', locked);
   });
@@ -30,6 +32,12 @@ async function boot() {
   function frame(now: number) {
     accumulator += Math.min((now - lastTime) / 1000, MAX_STEPS_PER_FRAME * STEP_SECONDS);
     lastTime = now;
+    // A next-kick request counts only once the Return has ended; earlier ones are dropped.
+    if (input.takeNextReturnRequest() && current.phase === 'ended') {
+      simulation.startNextReturn();
+      current = simulation.snapshot();
+      previous = current;
+    }
     while (accumulator >= STEP_SECONDS) {
       simulation.step(input.intent());
       previous = current;
@@ -45,6 +53,7 @@ async function boot() {
     // The Landing Marker shows only while the kick is in the air.
     const marker = current.ball.state === 'in-flight' ? current.landingMarker : null;
     renderer.draw(bodies, marker);
+    hud.update(current);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

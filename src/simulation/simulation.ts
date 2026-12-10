@@ -1,17 +1,22 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BALL_RADIUS, createBall } from './ball';
+import { carryPose, catchScore, catchZoneCentre, sweptIntoSphere } from './catching';
 import { FIELD, yardLineZ } from './field';
 import { drawKick, launchVelocity, predictLanding } from './kick';
 import { snapshotBody, type MovingBody } from './moving-body';
 import { createRandom } from './random';
 import { createSnapshotRecorder } from './recorder';
 import { createReturner } from './returner';
+import { returnYards } from './scoring';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import type {
   BestReturnStore,
   ControlIntent,
+  MuffEvent,
   RecordedFrame,
+  ReturnEndReason,
   ReturnPhase,
+  ReturnResult,
   SimulationEvent,
   TerrainBlock,
   Vec3,
@@ -46,6 +51,13 @@ export interface Simulation {
   /** Read-only view of the world after the most recent step. */
   snapshot(): WorldSnapshot;
   /**
+   * Starts the next Return (usually once the current one has ended): puts the Returner and the
+   * ball back at their starting spots, clears the catch spot and result, and returns to
+   * 'waiting-for-kick'. The kick launches after the usual delay and is the next one in the seeded
+   * sequence. The snapshot recorder keeps rolling across Returns.
+   */
+  startNextReturn(): void;
+  /**
    * The snapshot recorder's buffer: one frame per step for roughly the last
    * `tuning.recorderSeconds`, oldest first. Reading it never affects the simulation. Frames are
    * reused as the buffer wraps, so copy anything you need to keep across later steps.
@@ -76,16 +88,37 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
 
   // The kick launches automatically a fixed delay after the Return starts, so the player has a
   // moment to get set. Step counts (not accumulated seconds) keep the timing exact.
-  const kickStep = Math.round(tuning.kickDelaySeconds / STEP_SECONDS);
+  const kickDelaySteps = Math.round(tuning.kickDelaySeconds / STEP_SECONDS);
 
   let stepCount = 0;
+  // The step count when the current Return started.
+  let returnStartStep = 0;
   let phase: ReturnPhase = 'waiting-for-kick';
   let landingMarker: Vec3 | null = null;
+  let catchSpot: Vec3 | null = null;
+  let result: ReturnResult | null = null;
+  const collisionEvents = new RAPIER.EventQueue(true);
+
+  /**
+   * Ends the Return. Pass the end spot for an end after a catch (Tackle spot, sideline crossing,
+   * goal line), which is scored from the catch spot; pass null for a Muff, which scores zero.
+   */
+  function endReturn(reason: ReturnEndReason, endSpot: Vec3 | null, events: SimulationEvent[]) {
+    phase = 'ended';
+    const yards = endSpot && catchSpot ? returnYards(catchSpot, endSpot) : 0;
+    result = { reason, returnYards: yards, endSpot };
+    events.push({ type: 'return-ended', ...result });
+  }
+
+  function muff(cause: MuffEvent['cause'], events: SimulationEvent[]) {
+    events.push({ type: 'muff', cause });
+    endReturn('muff', null, events);
+  }
 
   return {
     step(intent) {
       const events: SimulationEvent[] = [];
-      if (phase === 'waiting-for-kick' && stepCount + 1 >= kickStep) {
+      if (phase === 'waiting-for-kick' && stepCount + 1 - returnStartStep >= kickDelaySteps) {
         phase = 'ball-in-flight';
         const kick = drawKick(random, tuning, tee);
         const velocity = launchVelocity(tee, kick.target, kick.hangSeconds, GRAVITY);
@@ -95,8 +128,39 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       }
       const juked = returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
       if (juked) events.push(juked);
-      world.step();
-      ball.afterStep();
+      const ballBefore = ball.snapshot().position;
+      world.step(collisionEvents);
+      const touchedGround = ball.afterStep(collisionEvents);
+      if (phase === 'ball-in-flight') {
+        const flying = ball.snapshot();
+        const zone = catchZoneCentre(returner.position(), returner.heading(), tuning);
+        if (sweptIntoSphere(ballBefore, flying.position, zone, tuning.catchZone.radius)) {
+          const score = catchScore(
+            {
+              ballVelocity: flying.velocity,
+              handsVelocity: returner.velocity(),
+              heading: returner.heading(),
+              runSpeed: tuning.runSpeed,
+            },
+            tuning,
+          );
+          if (score >= tuning.catchScoreThreshold) {
+            const at = returner.position();
+            catchSpot = { x: at.x, y: 0, z: at.z };
+            phase = 'carrying';
+            ball.hold();
+            events.push({ type: 'caught', spot: catchSpot });
+          } else {
+            muff('bad-catch', events);
+          }
+        } else if (touchedGround) {
+          muff('landed-untouched', events);
+        }
+      }
+      if (ball.snapshot().state === 'held') {
+        const pose = carryPose(returner.position(), returner.heading());
+        ball.carry(pose.position, pose.rotation);
+      }
       stepCount++;
       recorder.capture(stepCount, stepCount * STEP_SECONDS, movingBodies);
       return events;
@@ -108,7 +172,18 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         bodies: movingBodies.map(snapshotBody),
         ball: ball.snapshot(),
         landingMarker,
+        catchSpot,
+        result,
       };
+    },
+    startNextReturn() {
+      returner.reset();
+      ball.reset();
+      phase = 'waiting-for-kick';
+      returnStartStep = stepCount;
+      landingMarker = null;
+      catchSpot = null;
+      result = null;
     },
     recording() {
       return recorder.frames();

@@ -54,8 +54,11 @@ export interface RecordedFrame {
   readonly bodies: readonly BodySnapshot[];
 }
 
-/** on-tee before the kick, in-flight once kicked, landed once it first touches the ground. */
-export type BallState = 'on-tee' | 'in-flight' | 'landed';
+/**
+ * on-tee before the kick, in-flight once kicked, landed once it first touches the ground, held
+ * once the Returner has caught it (it then moves with the Returner's hands).
+ */
+export type BallState = 'on-tee' | 'in-flight' | 'landed' | 'held';
 
 export interface BallSnapshot {
   readonly state: BallState;
@@ -73,6 +76,27 @@ export interface WorldSnapshot {
   readonly ball: BallSnapshot;
   /** Predicted spot (on the ground) where the kick will come down; null before the kick. */
   readonly landingMarker: Vec3 | null;
+  /**
+   * Where the Returner stood on the field (y = 0) when they caught the ball; Return Yards are
+   * measured from here. Null until a clean catch.
+   */
+  readonly catchSpot: Vec3 | null;
+  /** How the Return ended; null until the phase is 'ended'. */
+  readonly result: ReturnResult | null;
+}
+
+/**
+ * Why a Return ended. Later tickets add 'tackle', 'out-of-bounds' and 'touchdown'; each ends the
+ * Return at an end spot that is scored with the general Return Yards rule.
+ */
+export type ReturnEndReason = 'muff';
+
+export interface ReturnResult {
+  readonly reason: ReturnEndReason;
+  /** Whole-number Return Yards (a Muff always scores 0; can be negative). */
+  readonly returnYards: number;
+  /** Where the Return ended, or null when it ended without a catch (a Muff). */
+  readonly endSpot: Vec3 | null;
 }
 
 /** The kick has left the tee; the ball is in flight. */
@@ -86,8 +110,34 @@ export interface JukedEvent {
   readonly direction: 'left' | 'right';
 }
 
-/** Ordered domain events emitted by a step. Later tickets add catch, contact and end events. */
-export type SimulationEvent = KickLaunchedEvent | JukedEvent;
+/** The Returner caught the ball cleanly and now carries it; the phase is now 'carrying'. */
+export interface CaughtEvent {
+  readonly type: 'caught';
+  /** The catch spot (see WorldSnapshot.catchSpot). */
+  readonly spot: Vec3;
+}
+
+/**
+ * A failed catch: the kick touched the ground before the Returner caught it, or it reached the
+ * Returner's hands with a Catch Score below the threshold. Always followed by 'return-ended'.
+ */
+export interface MuffEvent {
+  readonly type: 'muff';
+  readonly cause: 'landed-untouched' | 'bad-catch';
+}
+
+/** The Return is over; the phase is now 'ended' until the next Return is started. */
+export interface ReturnEndedEvent extends ReturnResult {
+  readonly type: 'return-ended';
+}
+
+/** Ordered domain events emitted by a step. Later tickets add contact and more end events. */
+export type SimulationEvent =
+  | KickLaunchedEvent
+  | JukedEvent
+  | CaughtEvent
+  | MuffEvent
+  | ReturnEndedEvent;
 
 /** Port for persisting the best Return across sessions. */
 export interface BestReturnStore {

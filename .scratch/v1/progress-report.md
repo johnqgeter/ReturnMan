@@ -1,0 +1,38 @@
+# ReturnMan v1: orchestration progress report
+
+Updated after every ticket. Branch: `v1-slice` (local commits only, nothing pushed).
+
+## Status
+
+| # | Ticket | Status | Commit | Tests (total) |
+|---|--------|--------|--------|---------------|
+| 01 | Project skeleton, Returner runs | Done | 4025d73 | 11 |
+| 02 | Kick, Landing Marker, camera blend | Done | 8fe51df | 18 |
+| 03 | Jukes | Done | 09634be | 25 |
+| 04 | Snapshot recorder | Done | a47ac75 | 30 |
+| 05 | Catching and the Return loop | Done | (see git log) | 40 |
+| 06 | Out of bounds, touchdowns, best Return | Not started | | |
+| 07 | Defender, Bump, Tackle | Not started | | |
+| 08 | Settings panel | Not started | | |
+| 09 | Mixamo characters and arm IK | Not started | | |
+| 10 | Ragdolls on Tackle | Not started | | |
+
+Each ticket was built by a subagent using the `tdd` skill, testing only through the headless simulation (`createSimulation` / `step` / `snapshot` / `recording`). Before each commit I ran `npm test`, `npm run typecheck` and `npm run build`; all passed.
+
+## Notes per ticket
+
+- **01**: TypeScript strict, Vite, Three.js, `@dimforge/rapier3d-compat`, Vitest. The core is in `src/simulation/` and the browser shell is in `src/shell/` and `src/main.ts`. Units are metres; the Returner's own goal line is at z = 0 and +z is downfield. TypeScript is pinned to ^5 because version 7 needs a native binary. The bundle is about 4.8 MB because Rapier's WASM is inlined.
+- **02**: The kick launches 1.5 s after a Return starts, from a seeded generator (`random.ts`; `Math.random` is banned in the core). Distance is 55–70 yd, hang time 3.8–4.6 s, and the landing point is clamped in bounds. The Landing Marker is within 0.5 m of the real landing. The camera blends to over the right shoulder after the ball's highest point.
+- **03**: A Juke moves the Returner 1.8 m sideways over 0.2 s, with a 1 s cooldown; it emits a `juked` event. A/D send one Juke per key press. **The values are first guesses; tune them when you play.**
+- **04**: A ring buffer holds 6 s of every moving body by stable ID (`sim.recording()`). Anything in the simulation's `movingBodies` list is recorded automatically, which ticket 10's ragdoll parts rely on.
+
+- **05**: Return phases, `startNextReturn()`, and the events `caught` / `muff {cause}` / `return-ended {reason, returnYards, endSpot}`. The catch zone is a sphere in front of the chest, checked against the ball's path each step so a fast ball can't skip through. Catch Score weights: 0.35 relative speed, 0.35 contact angle, 0.3 approach; threshold 0.7. Ground contact now comes from a real Rapier event. Collision groups keep the ball and characters from physically colliding. The HUD shows Return Yards and the end reason; Enter or a click starts the next kick. **Tuning concern:** standing still facing an ordinary kick is a clean catch, so catching may be too easy; only a fast ball, a bad angle, or running away gives a Muff. Rounding: nearest yard, halves round downfield.
+
+## Needs you (cannot be checked by tests)
+
+- Play in a browser: run `npm run dev` and open http://localhost:5173. Check movement feel, the Juke distance, the camera blend and the Landing Marker.
+- Your user npm config (`C:\Users\quadg\.npmrc`) has `os=linux`, which blocks Windows native packages. Run `npm config delete os`, unless you set it on purpose.
+
+## Open issues and decisions made along the way
+
+(none yet)
