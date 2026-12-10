@@ -1,0 +1,3 @@
+# Capsule controller with a simplified proxy ragdoll
+
+Each character moves and collides as a single capsule; the Mixamo skeleton drives only the visual model. On a Tackle, a simplified ragdoll of roughly 12 to 15 proxy parts (head, torso, pelvis, upper and lower arms and legs), jointed where the real joints are, takes over. It is seeded with the animation's current bone transforms and velocities so the switch does not pop. A capsule keeps locomotion stable, and a physics body for each of Mixamo's 60+ bones would cost far more than v1 needs for no visible gain. Do not "fix" this by giving every bone its own body or by moving the character with the ragdoll.
