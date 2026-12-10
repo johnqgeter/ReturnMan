@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Juke request in the control intent applies a sharp lateral cut relative to the Returner's heading
-- [ ] Cooldown of about one second (configurable); a Juke requested during cooldown is ignored
-- [ ] Input adapter maps A/D to Juke left/right (not strafing)
-- [ ] Tests: a Juke displaces the Returner sideways; a second Juke within the cooldown has no effect; a Juke after the cooldown works
+- [x] Juke request in the control intent applies a sharp lateral cut relative to the Returner's heading
+- [x] Cooldown of about one second (configurable); a Juke requested during cooldown is ignored
+- [x] Input adapter maps A/D to Juke left/right (not strafing)
+- [x] Tests: a Juke displaces the Returner sideways; a second Juke within the cooldown has no effect; a Juke after the cooldown works

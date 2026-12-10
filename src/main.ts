@@ -40,7 +40,7 @@ async function boot() {
     const bodies = interpolateBodies(previous, current, accumulator / STEP_SECONDS);
     const returner = bodies.find((b) => b.id === 'returner');
     if (returner) {
-      cameraRig.place(renderer.camera, returner, input.intent().heading, input.pitch(), current);
+      cameraRig.place(renderer.camera, returner, input.heading(), input.pitch(), current);
     }
     // The Landing Marker shows only while the kick is in the air.
     const marker = current.ball.state === 'in-flight' ? current.landingMarker : null;

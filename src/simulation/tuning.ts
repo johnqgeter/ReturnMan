@@ -9,6 +9,12 @@ export interface Tuning {
   readonly runSpeed: number;
   readonly sprintSpeed: number;
   readonly backpedalSpeed: number;
+  /** Sideways distance a Juke covers, in metres. */
+  readonly jukeDistance: number;
+  /** Time over which a Juke's sideways cut is applied, in seconds. */
+  readonly jukeSeconds: number;
+  /** Time from the start of a Juke until another Juke is accepted, in seconds. */
+  readonly jukeCooldownSeconds: number;
   /** Tallest ledge the Returner steps up (or snaps down) without stopping, in metres. */
   readonly maxStepHeight: number;
   /** Steepest slope the Returner can run up. */
@@ -27,6 +33,9 @@ export const DEFAULT_TUNING: Tuning = {
   runSpeed: 6.5,
   sprintSpeed: 9.5,
   backpedalSpeed: 3,
+  jukeDistance: 1.8,
+  jukeSeconds: 0.2,
+  jukeCooldownSeconds: 1,
   maxStepHeight: 0.3,
   maxSlopeDegrees: 40,
   kickDelaySeconds: 1.5,

@@ -1,4 +1,4 @@
-import type { ControlIntent } from '../simulation';
+import type { ControlIntent, JukeRequest } from '../simulation';
 
 /** Radians of heading change per pixel of mouse movement. */
 const DEFAULT_SENSITIVITY = 0.0025;
@@ -6,17 +6,20 @@ const MAX_PITCH = 0.6;
 const MIN_PITCH = -0.35;
 
 export interface InputAdapter {
-  /** The control intent for the next simulation step. */
+  /** The control intent for the next simulation step. Consumes any pending Juke request. */
   intent(): ControlIntent;
+  /** Current heading, without consuming input (for the camera). */
+  heading(): number;
   /** Camera pitch from vertical mouse movement (presentation only, not part of the intent). */
   pitch(): number;
   isLocked(): boolean;
 }
 
 /**
- * Turns the mouse and W/S/Shift into a control intent in the Returner's world terms, and owns
- * pointer lock. Clicking `lockTarget` captures the mouse. A/D (Jukes) and Esc (settings) are
- * wired by later tickets; Space is deliberately unbound.
+ * Turns the mouse and W/A/S/D/Shift into a control intent in the Returner's world terms, and
+ * owns pointer lock. Clicking `lockTarget` captures the mouse. A/D request a Juke left/right
+ * (never strafing): one request per key press, delivered in the next intent. Esc (settings) is
+ * wired by a later ticket; Space is deliberately unbound.
  */
 export function createInputAdapter(
   lockTarget: HTMLElement,
@@ -28,13 +31,18 @@ export function createInputAdapter(
   let heading = 0;
   let pitch = 0.15;
   let locked = false;
+  // A Juke pressed since the last intent; consumed by the next intent so a held key Jukes once.
+  let pendingJuke: JukeRequest = 'none';
 
   lockTarget.addEventListener('click', () => {
     if (!locked) void lockTarget.requestPointerLock();
   });
   document.addEventListener('pointerlockchange', () => {
     locked = document.pointerLockElement === lockTarget;
-    if (!locked) held.clear();
+    if (!locked) {
+      held.clear();
+      pendingJuke = 'none';
+    }
     onLockChange(locked);
   });
   document.addEventListener('mousemove', (e) => {
@@ -43,7 +51,11 @@ export function createInputAdapter(
     pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, pitch + e.movementY * DEFAULT_SENSITIVITY));
   });
   window.addEventListener('keydown', (e) => {
-    if (locked) held.add(e.code);
+    if (!locked) return;
+    held.add(e.code);
+    if (e.repeat) return;
+    if (e.code === 'KeyA') pendingJuke = 'left';
+    if (e.code === 'KeyD') pendingJuke = 'right';
   });
   window.addEventListener('keyup', (e) => held.delete(e.code));
   window.addEventListener('blur', () => held.clear());
@@ -52,13 +64,16 @@ export function createInputAdapter(
     intent() {
       const forward = held.has('KeyW') ? 1 : 0;
       const back = held.has('KeyS') ? 1 : 0;
+      const juke = pendingJuke;
+      pendingJuke = 'none';
       return {
         heading,
         move: forward - back,
         sprint: held.has('ShiftLeft') || held.has('ShiftRight'),
-        juke: 'none',
+        juke,
       };
     },
+    heading: () => heading,
     pitch: () => pitch,
     isLocked: () => locked,
   };

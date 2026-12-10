@@ -19,7 +19,7 @@ export type JukeRequest = 'left' | 'right' | 'none';
  * - heading: desired facing as a yaw in radians; 0 faces downfield (+z), positive turns toward +x.
  * - move: 1 runs forward along the heading, 0 stops, negative backpedals (clamped to [-1, 1]).
  * - sprint: unlimited sprint while held and moving forward.
- * - juke: requested Juke this step (applied by a later ticket).
+ * - juke: requested Juke this step; ignored while the previous Juke is cooling down.
  */
 export interface ControlIntent {
   readonly heading: number;
@@ -67,8 +67,14 @@ export interface KickLaunchedEvent {
   readonly type: 'kick-launched';
 }
 
+/** The Returner started a Juke (a request during the cooldown produces no event). */
+export interface JukedEvent {
+  readonly type: 'juked';
+  readonly direction: 'left' | 'right';
+}
+
 /** Ordered domain events emitted by a step. Later tickets add catch, contact and end events. */
-export type SimulationEvent = KickLaunchedEvent;
+export type SimulationEvent = KickLaunchedEvent | JukedEvent;
 
 /** Port for persisting the best Return across sessions. */
 export interface BestReturnStore {

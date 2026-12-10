@@ -79,7 +79,8 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         landingMarker = predictLanding(tee, velocity, GRAVITY, STEP_SECONDS);
         events.push({ type: 'kick-launched' });
       }
-      returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
+      const juked = returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
+      if (juked) events.push(juked);
       world.step();
       ball.afterStep();
       stepCount++;
