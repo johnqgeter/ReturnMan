@@ -2,11 +2,12 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { BALL_RADIUS, createBall } from './ball';
 import { carryPose, catchScore, catchZoneCentre, sweptIntoSphere } from './catching';
 import { FIELD, yardLineZ } from './field';
+import { createDefender, type Defender } from './defender';
 import { drawKick, launchVelocity, predictLanding } from './kick';
 import { snapshotBody, type MovingBody } from './moving-body';
 import { createRandom } from './random';
 import { createSnapshotRecorder } from './recorder';
-import { createReturner } from './returner';
+import { CHARACTER_HALF_HEIGHT, CHARACTER_RADIUS, createReturner } from './returner';
 import { returnYards } from './scoring';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import type {
@@ -29,6 +30,10 @@ export const STEP_SECONDS = 1 / 60;
 const GRAVITY = -9.81;
 /** The kicking team's 35-yard line, measured from the Returner's own goal line. */
 const KICK_LINE_Z = yardLineZ(100 - 35);
+/** The Defender lines up on the kick line a few metres to the side of the tee. */
+const DEFENDER_START_X = 4;
+/** Gap (beyond the capsules' radii) at which the Defender and the Returner count as touching. */
+const CONTACT_TOLERANCE = 0.1;
 
 export interface SimulationOptions {
   /** Seeds the kick sequence. */
@@ -39,6 +44,11 @@ export interface SimulationOptions {
   readonly tuning?: Partial<Tuning>;
   /** Optional static geometry on top of the flat field. */
   readonly terrain?: readonly TerrainBlock[];
+  /**
+   * Whether the Defender takes part (default true). False leaves it out entirely, for scenarios
+   * about the Returner alone (for example, a run to the goal line that must not be tackled).
+   */
+  readonly defender?: boolean;
 }
 
 /**
@@ -51,7 +61,7 @@ export interface Simulation {
   /** Read-only view of the world after the most recent step. */
   snapshot(): WorldSnapshot;
   /**
-   * Starts the next Return (usually once the current one has ended): puts the Returner and the
+   * Starts the next Return (usually once the current one has ended): puts the Returner, the Defender and the
    * ball back at their starting spots, clears the catch spot and result, and returns to
    * 'waiting-for-kick'. The kick launches after the usual delay and is the next one in the seeded
    * sequence. The snapshot recorder keeps rolling across Returns.
@@ -79,9 +89,14 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   const returner = createReturner(RAPIER, world, tuning);
   const tee = { x: 0, y: BALL_RADIUS, z: KICK_LINE_Z };
   const ball = createBall(RAPIER, world, tee);
+  const defender =
+    options.defender === false
+      ? null
+      : createDefender(RAPIER, world, tuning, { x: DEFENDER_START_X, z: KICK_LINE_Z });
   const random = createRandom(options.seed);
-  // Every moving body, by stable ID. Later bodies (Defenders, ragdoll parts) join this list.
+  // Every moving body, by stable ID. Later bodies (ragdoll parts) join this list.
   const movingBodies: MovingBody[] = [returner.movingBody, ball.movingBody];
+  if (defender) movingBodies.push(defender.movingBody);
   const recorder = createSnapshotRecorder(
     Math.max(1, Math.round(tuning.recorderSeconds / STEP_SECONDS)),
   );
@@ -118,6 +133,45 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     events.push({ type: 'return-ended', ...result });
   }
 
+  // Whether the capsules touched after the previous step: a contact happens on first touch only.
+  let touching = false;
+
+  /**
+   * Defender-Returner contact. The characters are kinematic capsules moved by character
+   * controllers, so Rapier reports no contact impulse between them; the controllers also ignore
+   * each other (CHARACTER_MOVEMENT_GROUPS) so neither clips the other's movement. Instead, when the
+   * capsules first touch, the contact strength is their closing speed along the line between
+   * their centres over this step (impulse per unit mass). The ball carrier is tackled at or above
+   * the threshold; anything weaker, and any contact before the catch (a Defender may not tackle a
+   * Returner without the ball), is a Bump. A Defender recovering from a Bump makes no contact.
+   */
+  function resolveContact(defender: Defender, events: SimulationEvent[]) {
+    const r = returner.position();
+    const d = defender.position();
+    const apart = { x: r.x - d.x, z: r.z - d.z };
+    const distance = Math.hypot(apart.x, apart.z);
+    const nowTouching =
+      distance <= 2 * CHARACTER_RADIUS + CONTACT_TOLERANCE &&
+      Math.abs(r.y - d.y) < 2 * (CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS);
+    const firstTouch = nowTouching && !touching;
+    touching = nowTouching;
+    if (!firstTouch || defender.recovering()) return;
+    // Straight down the line between centres; if they coincide, push the Returner upfield.
+    const normal = distance > 1e-6 ? { x: apart.x / distance, z: apart.z / distance } : { x: 0, z: -1 };
+    const vr = returner.velocity();
+    const vd = defender.velocity();
+    const contactSpeed = Math.max(0, (vd.x - vr.x) * normal.x + (vd.z - vr.z) * normal.z);
+    if (phase === 'carrying' && contactSpeed >= tuning.tackleThreshold) {
+      const spot = { x: r.x, y: 0, z: r.z };
+      events.push({ type: 'tackle', contactSpeed, spot });
+      endReturn('tackle', spot, events);
+    } else {
+      events.push({ type: 'bump', contactSpeed });
+      returner.shove(normal, STEP_SECONDS);
+      defender.recoverFromBump(STEP_SECONDS);
+    }
+  }
+
   function muff(cause: MuffEvent['cause'], events: SimulationEvent[]) {
     events.push({ type: 'muff', cause });
     endReturn('muff', null, events);
@@ -136,6 +190,16 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       }
       const juked = returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
       if (juked) events.push(juked);
+      // The Defender is released by the kick and pursues while the ball is live.
+      if (phase === 'ball-in-flight' || phase === 'carrying') {
+        defender?.pursue(
+          { position: returner.position(), velocity: returner.velocity() },
+          STEP_SECONDS,
+          GRAVITY,
+        );
+      } else {
+        defender?.stand(STEP_SECONDS, GRAVITY);
+      }
       const ballBefore = ball.snapshot().position;
       const returnerBefore = returner.position();
       world.step(collisionEvents);
@@ -173,6 +237,11 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         if (crossing) endReturn('out-of-bounds', crossing, events);
         else if (touchdown) endReturn('touchdown', touchdown, events);
       }
+      if (phase === 'ball-in-flight' || phase === 'carrying') {
+        if (defender) resolveContact(defender, events);
+      } else {
+        touching = false;
+      }
       if (ball.snapshot().state === 'held') {
         const pose = carryPose(returner.position(), returner.heading());
         ball.carry(pose.position, pose.rotation);
@@ -195,12 +264,14 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     },
     startNextReturn() {
       returner.reset();
+      defender?.reset();
       ball.reset();
       phase = 'waiting-for-kick';
       returnStartStep = stepCount;
       landingMarker = null;
       catchSpot = null;
       result = null;
+      touching = false;
     },
     recording() {
       return recorder.frames();

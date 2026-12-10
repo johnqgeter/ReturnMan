@@ -5,6 +5,7 @@ const END_REASON_LABELS: Record<ReturnEndReason, string> = {
   muff: 'Muff',
   'out-of-bounds': 'Out of bounds',
   touchdown: 'Touchdown!',
+  tackle: 'Tackled',
 };
 
 export interface Hud {

@@ -71,7 +71,7 @@ export interface WorldSnapshot {
   /** Number of fixed steps advanced since the simulation was created. */
   readonly step: number;
   readonly phase: ReturnPhase;
-  /** Every moving body by stable ID, including the Returner ('returner') and the ball ('ball'). */
+  /** Every moving body by stable ID: the Returner ('returner'), the ball ('ball') and the Defender ('defender'). */
   readonly bodies: readonly BodySnapshot[];
   readonly ball: BallSnapshot;
   /** Predicted spot (on the ground) where the kick will come down; null before the kick. */
@@ -100,9 +100,10 @@ export interface WorldSnapshot {
  * - 'touchdown': the Returner's capsule centre reached the opponent goal line while carrying (and
  *   did not go out of bounds that step); the end spot is on the goal line, so Return Yards are
  *   measured to the goal line.
- * A later ticket adds 'tackle'.
+ * - 'tackle': a Defender's contact with the ball carrier was strong enough to be a Tackle; the end
+ *   spot is the Tackle spot (see TackleEvent).
  */
-export type ReturnEndReason = 'muff' | 'out-of-bounds' | 'touchdown';
+export type ReturnEndReason = 'muff' | 'out-of-bounds' | 'touchdown' | 'tackle';
 
 export interface ReturnResult {
   readonly reason: ReturnEndReason;
@@ -139,17 +140,44 @@ export interface MuffEvent {
   readonly cause: 'landed-untouched' | 'bad-catch';
 }
 
+/**
+ * Contact strength, shared by Bump and Tackle: the speed (m/s) at which the Defender and the
+ * Returner were closing along the line between their capsule centres in the step their capsules
+ * first touched. Compared with `tuning.tackleThreshold`.
+ */
+interface DefenderContact {
+  readonly contactSpeed: number;
+}
+
+/**
+ * Defender contact too weak to be a Tackle, or any contact before the catch (only the ball
+ * carrier can be tackled). The Returner is shoved away from the Defender and the Return goes on;
+ * the Defender stands briefly to recover, then pursues again.
+ */
+export interface BumpEvent extends DefenderContact {
+  readonly type: 'bump';
+}
+
+/** Defender contact with the ball carrier strong enough to end the Return. Followed by 'return-ended'. */
+export interface TackleEvent extends DefenderContact {
+  readonly type: 'tackle';
+  /** Where the Returner stood on the field (y = 0) at the contact: the Return's end spot. */
+  readonly spot: Vec3;
+}
+
 /** The Return is over; the phase is now 'ended' until the next Return is started. */
 export interface ReturnEndedEvent extends ReturnResult {
   readonly type: 'return-ended';
 }
 
-/** Ordered domain events emitted by a step. Later tickets add contact and more end events. */
+/** Ordered domain events emitted by a step. */
 export type SimulationEvent =
   | KickLaunchedEvent
   | JukedEvent
   | CaughtEvent
   | MuffEvent
+  | BumpEvent
+  | TackleEvent
   | ReturnEndedEvent;
 
 /** Port for persisting the best Return across sessions. */

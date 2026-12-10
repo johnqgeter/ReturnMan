@@ -11,8 +11,8 @@ Updated after every ticket. Branch: `v1-slice` (local commits only, nothing push
 | 03 | Jukes | Done | 09634be | 25 |
 | 04 | Snapshot recorder | Done | a47ac75 | 30 |
 | 05 | Catching and the Return loop | Done | bbf158c | 40 |
-| 06 | Out of bounds, touchdowns, best Return | Done | (see git log) | 49 |
-| 07 | Defender, Bump, Tackle | Not started | | |
+| 06 | Out of bounds, touchdowns, best Return | Done | 98dc2e8 | 49 |
+| 07 | Defender, Bump, Tackle | Done | (see git log) | 58 |
 | 08 | Settings panel | Not started | | |
 | 09 | Mixamo characters and arm IK | Not started | | |
 | 10 | Ragdolls on Tackle | Not started | | |
@@ -30,6 +30,8 @@ Each ticket was built by a subagent using the `tdd` skill, testing only through 
 
 - **06**: Out of bounds ends where the Returner's centre crosses the sideline (interpolated within the step); a touchdown ends on the goal line. If both happen in one step, out of bounds wins. `snapshot().bestReturn` is loaded from the store and saved only when beaten. Any finished Return can become the best, including a 0 or a negative result when nothing better exists. The HUD shows "Best: N".
 
+- **07**: The Defender lines up on the kick line, pursues toward an intercept point while the ball is live, and is tinted red. Top speed is 8.5 m/s, 1 m/s below the Returner's sprint. Rapier gives no impulse between kinematic capsules, so **contact strength is the closing speed along the line between their centres** when the capsules first touch. At 4 m/s or more against the ball carrier, it's a Tackle; anything weaker, or any contact before the catch, is a Bump that shoves the Returner 0.6 m. After a Bump the Defender pauses for 0.6 s and its contact doesn't count. New events: `bump` and `tackle {contactSpeed, spot}`. A `defender: false` option lets tests run without a Defender.
+
 ## Needs you (cannot be checked by tests)
 
 - Play in a browser: run `npm run dev` and open http://localhost:5173. Check movement feel, the Juke distance, the camera blend and the Landing Marker.
@@ -37,4 +39,5 @@ Each ticket was built by a subagent using the `tdd` skill, testing only through 
 
 ## Open issues and decisions made along the way
 
+- **The two characters' capsules don't physically block each other.** Contact is detected from overlap, not from a collision response, so during the Defender's 0.6 s recovery after a Bump the Returner can run straight through them. Fine for v1 with one Defender; revisit if it looks wrong when you play.
 - **Running out the back of your own end zone does not end the Return.** Only the sidelines are out of bounds. In real football that would be a safety. Decide whether the end line should end the Return (at the end line, with negative Return Yards).

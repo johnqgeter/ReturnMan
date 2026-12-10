@@ -1,0 +1,237 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createSimulation,
+  DEFAULT_TUNING,
+  IDLE_INTENT,
+  STEP_SECONDS,
+  yardLineZ,
+  YARD,
+  type ControlIntent,
+  type SimulationEvent,
+  type Tuning,
+  type WorldSnapshot,
+} from '../src/simulation';
+import { approachTheBall, headingToward, returnEnded, returnerOf, runUntil } from './support/catching';
+import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
+
+const KICK_LINE_Z = yardLineZ(65);
+
+async function newSimulation(seed = 1, tuning: Partial<Tuning> = {}) {
+  return createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning });
+}
+
+function defenderOf(snapshot: WorldSnapshot) {
+  const body = snapshot.bodies.find((b) => b.id === 'defender');
+  if (!body) throw new Error('no Defender in snapshot');
+  return body;
+}
+
+/** Horizontal distance between the Returner's and the Defender's capsule centres. */
+function separation(snapshot: WorldSnapshot) {
+  const r = returnerOf(snapshot).position;
+  const d = defenderOf(snapshot).position;
+  return Math.hypot(r.x - d.x, r.z - d.z);
+}
+
+/** Sprints to a spot and stops there, facing downfield. */
+function goTo(spot: { x: number; z: number }) {
+  return (snapshot: WorldSnapshot): ControlIntent => {
+    const me = returnerOf(snapshot).position;
+    const left = Math.hypot(spot.x - me.x, spot.z - me.z);
+    if (left < 0.05) return IDLE_INTENT;
+    const sprintStep = DEFAULT_TUNING.sprintSpeed * STEP_SECONDS;
+    return { heading: headingToward(me, spot), move: Math.min(1, left / sprintStep), sprint: true, juke: 'none' };
+  };
+}
+
+/**
+ * A chase with the Returner ahead of the Defender: a long delay before the kick lets the Returner
+ * get past the Defender to a spot downfield of the kick line, and a long hang time keeps the ball
+ * in the air for the whole chase.
+ */
+async function headStartChase() {
+  const sim = await newSimulation(1, {
+    kickDelaySeconds: 12,
+    kickHangTimeSeconds: { min: 10, max: 10 },
+  });
+  runUntil(sim, goTo({ x: 2, z: KICK_LINE_Z + 12 }), (_s, events) => events.some((e) => e.type === 'kick-launched'));
+  return sim;
+}
+
+/** Runs straight downfield, away from the Defender, at the given fraction of run speed. */
+function straightDownfield(move: number, sprint: boolean) {
+  return (): ControlIntent => ({ heading: 0, move, sprint, juke: 'none' });
+}
+
+describe('Defender pursuit', () => {
+  it('closes on a Returner who runs straight at walking speed', async () => {
+    const sim = await headStartChase();
+    const headStart = separation(sim.snapshot());
+    expect(headStart).toBeGreaterThan(10);
+
+    // Walking: half run speed.
+    runUntil(sim, straightDownfield(0.5, false), (s) => separation(s) < 1, 6);
+  });
+
+  it('cannot catch a sprinting Returner with a head start', async () => {
+    const sim = await headStartChase();
+    const headStart = separation(sim.snapshot());
+
+    let closest = headStart;
+    for (let i = 0; i < 4 / STEP_SECONDS; i++) {
+      sim.step(straightDownfield(1, true)());
+      closest = Math.min(closest, separation(sim.snapshot()));
+    }
+
+    expect(closest).toBeGreaterThan(headStart - 0.5);
+    // The gap grows by about the speed difference (1 m/s) every second.
+    expect(separation(sim.snapshot())).toBeGreaterThan(headStart + 2);
+  });
+});
+
+describe('Defender release', () => {
+  it('starts on the kick line and holds there until the ball is kicked, then runs at the Returner', async () => {
+    const sim = await newSimulation();
+    const start = defenderOf(sim.snapshot()).position;
+    expect(start.z).toBeCloseTo(KICK_LINE_Z, 5);
+
+    const beforeKick: { x: number; z: number }[] = [];
+    runUntil(
+      sim,
+      (s) => {
+        beforeKick.push(defenderOf(s).position);
+        return IDLE_INTENT;
+      },
+      (_s, events) => events.some((e) => e.type === 'kick-launched'),
+    );
+    // Every step up to the kick began with the Defender still on its spot.
+    expect(beforeKick.length).toBeGreaterThan(60);
+    for (const at of beforeKick) {
+      expect(at.x).toBeCloseTo(start.x, 5);
+      expect(at.z).toBeCloseTo(start.z, 5);
+    }
+
+    for (let i = 0; i < 60; i++) sim.step(IDLE_INTENT);
+    // One second after the kick it has run several metres toward the Returner (upfield, -z).
+    expect(defenderOf(sim.snapshot()).position.z).toBeLessThan(KICK_LINE_Z - 5);
+  });
+});
+
+async function caughtCleanly(seed: number, tuning: Partial<Tuning> = {}) {
+  const sim = await newSimulation(seed, tuning);
+  runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
+  return sim;
+}
+
+const contactWith = (type: 'bump' | 'tackle') => (_s: WorldSnapshot, events: readonly SimulationEvent[]) =>
+  events.some((e) => e.type === type);
+
+describe('Defender contact', () => {
+  // A Defender jogging at 2 m/s into a Returner standing still: a light contact.
+  const slowDefender: Partial<Tuning> = { defenderSpeedBelowSprint: DEFAULT_TUNING.sprintSpeed - 2 };
+
+  it('light contact is a Bump: the Returner is pushed and the Return continues', async () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = await caughtCleanly(seed, slowDefender);
+      let beforeContact = returnerOf(sim.snapshot()).position;
+
+      const events = runUntil(
+        sim,
+        (s) => {
+          beforeContact = returnerOf(s).position;
+          return IDLE_INTENT;
+        },
+        contactWith('bump'),
+        40,
+      );
+
+      expect(events.map((e) => e.type)).toEqual(['bump']);
+      expect(sim.snapshot().phase).toBe('carrying');
+      // The Returner stood still, yet over the next moments the Bump shoves them away from the
+      // Defender, which came from downfield.
+      const defenderAtContact = defenderOf(sim.snapshot()).position;
+      for (let i = 0; i < 30; i++) sim.step(IDLE_INTENT);
+      const after = returnerOf(sim.snapshot()).position;
+      const shove = Math.hypot(after.x - beforeContact.x, after.z - beforeContact.z);
+      expect(shove).toBeGreaterThan(0.4);
+      const away = (after.x - beforeContact.x) * (beforeContact.x - defenderAtContact.x) +
+        (after.z - beforeContact.z) * (beforeContact.z - defenderAtContact.z);
+      expect(away).toBeGreaterThan(0);
+      expect(sim.snapshot().phase).toBe('carrying');
+    }
+  });
+
+  it('after a Bump the Defender recovers briefly, then comes back for another contact', async () => {
+    const sim = await caughtCleanly(1, slowDefender);
+    runUntil(sim, () => IDLE_INTENT, contactWith('bump'), 40);
+    const firstBumpStep = sim.snapshot().step;
+
+    const events = runUntil(sim, () => IDLE_INTENT, contactWith('bump'), 10);
+
+    expect(events.map((e) => e.type)).toEqual(['bump']);
+    const secondsBetween = (sim.snapshot().step - firstBumpStep) * STEP_SECONDS;
+    expect(secondsBetween).toBeGreaterThanOrEqual(DEFAULT_TUNING.defenderBumpRecoverySeconds);
+    expect(sim.snapshot().phase).toBe('carrying');
+  });
+});
+
+describe('Scenarios without a Defender', () => {
+  it('a simulation created with defender: false has no Defender in it', async () => {
+    const sim = await createSimulation({ seed: 1, storage: createInMemoryBestReturnStore(), defender: false });
+
+    expect(sim.snapshot().bodies.map((b) => b.id).sort()).toEqual(['ball', 'returner']);
+  });
+});
+
+describe('Tackle', () => {
+  it('strong contact with the ball carrier is a Tackle: the Return ends at that spot', async () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = await caughtCleanly(seed);
+      const catchSpot = sim.snapshot().catchSpot!;
+
+      // Run straight downfield into the oncoming Defender.
+      const events = runUntil(sim, straightDownfield(1, false), returnEnded);
+
+      expect(events.map((e) => e.type)).toEqual(['tackle', 'return-ended']);
+      const tackle = events[0] as Extract<SimulationEvent, { type: 'tackle' }>;
+      expect(tackle.contactSpeed).toBeGreaterThanOrEqual(DEFAULT_TUNING.tackleThreshold);
+      const at = returnerOf(sim.snapshot()).position;
+      expect(tackle.spot).toEqual({ x: expect.closeTo(at.x, 1), y: 0, z: expect.closeTo(at.z, 1) });
+      const result = sim.snapshot().result!;
+      expect(result.reason).toBe('tackle');
+      expect(result.endSpot).toEqual(tackle.spot);
+      // Return Yards measured from the catch spot to the Tackle spot.
+      expect(result.returnYards).toBe(Math.round((tackle.spot.z - catchSpot.z) / YARD));
+      expect(result.returnYards).toBeGreaterThan(5);
+      expect(sim.snapshot().phase).toBe('ended');
+    }
+  });
+
+  it('before the catch even strong contact is only a Bump: only the ball carrier can be tackled', async () => {
+    const sim = await headStartChase();
+
+    const events = runUntil(sim, straightDownfield(0.5, false), contactWith('bump'), 6);
+
+    const bump = events.find((e) => e.type === 'bump') as Extract<SimulationEvent, { type: 'bump' }>;
+    expect(bump.contactSpeed).toBeGreaterThanOrEqual(DEFAULT_TUNING.tackleThreshold);
+    expect(sim.snapshot().phase).toBe('ball-in-flight');
+  });
+});
+
+describe('Next Return', () => {
+  it('puts the Defender back on the kick line, waiting for the next kick', async () => {
+    const sim = await caughtCleanly(1);
+    const start = (await newSimulation(1)).snapshot().bodies.find((b) => b.id === 'defender')!.position;
+    runUntil(sim, straightDownfield(1, false), returnEnded);
+
+    sim.startNextReturn();
+    sim.step(IDLE_INTENT);
+
+    const at = defenderOf(sim.snapshot()).position;
+    expect(at.x).toBeCloseTo(start.x, 5);
+    expect(at.z).toBeCloseTo(start.z, 5);
+    // No contact is left over from the last Return: the next one plays out as usual.
+    const events = runUntil(sim, approachTheBall(), (s) => s.phase !== 'waiting-for-kick' && s.phase !== 'ball-in-flight');
+    expect(events.map((e) => e.type)).toEqual(['kick-launched', 'caught']);
+  });
+});

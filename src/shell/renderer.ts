@@ -3,6 +3,7 @@ import { FIELD, YARD, type Vec3 } from '../simulation';
 import type { InterpolatedBody } from './interpolate';
 
 const RETURNER_COLOR = 0x1f5fbf;
+const DEFENDER_COLOR = 0xc8282d;
 const BALL_COLOR = 0x7a3e12;
 const LANDING_MARKER_COLOR = 0xffe14d;
 
@@ -64,9 +65,9 @@ export function createRenderer(container: HTMLElement): Renderer {
 
 function createBodyMesh(id: string): THREE.Object3D {
   if (id === 'ball') return createBallMesh();
-  // Placeholder capsule matching the simulation's Returner capsule (radius 0.35, half height 0.55).
+  // Placeholder capsule matching the simulation's character capsule (radius 0.35, half height 0.55).
   const group = new THREE.Group();
-  const color = id === 'returner' ? RETURNER_COLOR : 0xcccccc;
+  const color = id === 'returner' ? RETURNER_COLOR : id === 'defender' ? DEFENDER_COLOR : 0xcccccc;
   const capsule = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.35, 1.1, 6, 16),
     new THREE.MeshStandardMaterial({ color }),

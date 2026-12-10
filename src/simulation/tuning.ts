@@ -54,6 +54,27 @@ export interface Tuning {
   readonly catchRelativeSpeed: Range;
   /** Contact angle (degrees between facing and the ball's incoming direction) scoring zero. */
   readonly catchMaxContactAngleDegrees: number;
+  /**
+   * How much slower the Defender's top speed is than the Returner's sprint, in m/s: a sprinting
+   * Returner with a head start pulls away, anything slower gets run down.
+   */
+  readonly defenderSpeedBelowSprint: number;
+  /**
+   * The Tackle threshold. Contact strength is the closing speed of the Defender and the Returner
+   * along the line between their capsule centres when the capsules first touch, in m/s (the
+   * impulse of the contact per unit of mass). At or above this a contact with the ball carrier is
+   * a Tackle; below it, or before the catch, it is a Bump.
+   */
+  readonly tackleThreshold: number;
+  /** How far a Bump shoves the Returner away from the Defender, in metres. */
+  readonly bumpPushDistance: number;
+  /** Time over which a Bump's shove is applied, in seconds. */
+  readonly bumpPushSeconds: number;
+  /**
+   * After a Bump the Defender stands for this long before pursuing again, in seconds; its contact
+   * counts for nothing meanwhile, so one collision never registers as a second, harder contact.
+   */
+  readonly defenderBumpRecoverySeconds: number;
 }
 
 export const DEFAULT_TUNING: Tuning = {
@@ -75,4 +96,9 @@ export const DEFAULT_TUNING: Tuning = {
   catchScoreWeights: { relativeSpeed: 0.35, contactAngle: 0.35, approach: 0.3 },
   catchRelativeSpeed: { min: 30, max: 38 },
   catchMaxContactAngleDegrees: 90,
+  defenderSpeedBelowSprint: 1,
+  tackleThreshold: 4,
+  bumpPushDistance: 0.6,
+  bumpPushSeconds: 0.15,
+  defenderBumpRecoverySeconds: 0.6,
 };

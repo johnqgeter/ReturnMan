@@ -13,8 +13,9 @@ import { createInMemoryBestReturnStore } from './support/in-memory-best-return-s
 
 const SIDELINE_X = FIELD.width / 2;
 
+// These scenarios are about the Returner's own end spots, so no Defender gets in the way.
 async function caughtCleanly(seed: number, tuning: Partial<Tuning> = {}) {
-  const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning });
+  const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning, defender: false });
   runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
   return { sim, catchSpot: sim.snapshot().catchSpot! };
 }
@@ -116,7 +117,7 @@ describe('Best Return', () => {
 
   it('a Return that beats it becomes the best and is saved, so a later session reads it back', async () => {
     const storage = createInMemoryBestReturnStore(10);
-    const sim = await createSimulation({ seed: 2, storage });
+    const sim = await createSimulation({ seed: 2, storage, defender: false });
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
     const { target } = throughTheSidelineAt(sim.snapshot().catchSpot!, 12);
 
@@ -131,7 +132,7 @@ describe('Best Return', () => {
 
   it('a Return that does not beat it leaves it alone and saves nothing', async () => {
     const storage = createInMemoryBestReturnStore(20);
-    const sim = await createSimulation({ seed: 2, storage });
+    const sim = await createSimulation({ seed: 2, storage, defender: false });
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
     const { target } = throughTheSidelineAt(sim.snapshot().catchSpot!, 12);
 
@@ -144,7 +145,7 @@ describe('Best Return', () => {
 
   it('a Muff is the best while nothing better has finished, and a later Return can beat it', async () => {
     const storage = createInMemoryBestReturnStore();
-    const sim = await createSimulation({ seed: 2, storage });
+    const sim = await createSimulation({ seed: 2, storage, defender: false });
     runUntil(sim, ignoreTheBall, returnEnded);
     expect(sim.snapshot().bestReturn).toBe(0);
 

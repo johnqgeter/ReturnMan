@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { CHARACTER_GROUPS } from './collision-groups';
+import { CHARACTER_GROUPS, CHARACTER_MOVEMENT_GROUPS } from './collision-groups';
 import { yardLineZ } from './field';
 import type { Tuning } from './tuning';
 import type { MovingBody } from './moving-body';
@@ -7,8 +7,12 @@ import type { ControlIntent, JukedEvent, Vec3 } from './types';
 
 type Rapier = typeof RAPIER;
 
-const RADIUS = 0.35;
-const HALF_HEIGHT = 0.55;
+/** Capsule radius shared by every character (Returner and Defender). */
+export const CHARACTER_RADIUS = 0.35;
+/** Half the height of the capsule's cylinder part, shared by every character. */
+export const CHARACTER_HALF_HEIGHT = 0.55;
+const RADIUS = CHARACTER_RADIUS;
+const HALF_HEIGHT = CHARACTER_HALF_HEIGHT;
 /** Capsule centre at the start of every Return: standing on the Returner's own 5-yard line. */
 const START = { x: 0, y: HALF_HEIGHT + RADIUS, z: yardLineZ(5) };
 const CONTROLLER_OFFSET = 0.02;
@@ -20,6 +24,12 @@ export interface Returner {
    * Returns the Juke started this step, if any.
    */
   applyIntent(intent: ControlIntent, stepSeconds: number, gravity: number): JukedEvent | null;
+  /**
+   * Starts a Bump's shove: over the next `tuning.bumpPushSeconds` the Returner is moved
+   * `tuning.bumpPushDistance` along `direction` (a horizontal unit vector), on top of their own
+   * movement, through the character controller.
+   */
+  shove(direction: { x: number; z: number }, stepSeconds: number): void;
   /** Puts the Returner back at the start spot, standing still, facing downfield, no Juke pending. */
   reset(): void;
   /** Capsule centre after the most recent world step. */
@@ -54,6 +64,9 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
   let jukeStepsLeft = 0;
   // Steps until another Juke is accepted; a Juke requested before then is ignored.
   let jukeCooldownStepsLeft = 0;
+  // An active Bump shove: the per-step displacement and the steps it still applies.
+  let shoveStep = { x: 0, z: 0 };
+  let shoveStepsLeft = 0;
 
   return {
     applyIntent(intent, stepSeconds, gravity) {
@@ -75,17 +88,19 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
         cut = (jukeSide * tuning.jukeDistance) / jukeSteps;
         jukeStepsLeft--;
       }
+      const shoved = shoveStepsLeft > 0 ? shoveStep : { x: 0, z: 0 };
+      if (shoveStepsLeft > 0) shoveStepsLeft--;
       // The Returner's right is the heading turned a quarter turn clockwise seen from above.
       const right = { x: -Math.cos(intent.heading), z: Math.sin(intent.heading) };
       controller.computeColliderMovement(
         collider,
         {
-          x: Math.sin(intent.heading) * speed * stepSeconds + right.x * cut,
+          x: Math.sin(intent.heading) * speed * stepSeconds + right.x * cut + shoved.x,
           y: verticalSpeed * stepSeconds,
-          z: Math.cos(intent.heading) * speed * stepSeconds + right.z * cut,
+          z: Math.cos(intent.heading) * speed * stepSeconds + right.z * cut + shoved.z,
         },
         undefined,
-        CHARACTER_GROUPS,
+        CHARACTER_MOVEMENT_GROUPS,
       );
       const moved = controller.computedMovement();
       if (controller.computedGrounded()) verticalSpeed = 0;
@@ -95,6 +110,11 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       velocity = { x: moved.x / stepSeconds, y: moved.y / stepSeconds, z: moved.z / stepSeconds };
       body.setNextKinematicRotation(yawRotation(intent.heading));
       return juked;
+    },
+    shove(direction, stepSeconds) {
+      shoveStepsLeft = Math.max(1, Math.round(tuning.bumpPushSeconds / stepSeconds));
+      const each = tuning.bumpPushDistance / shoveStepsLeft;
+      shoveStep = { x: direction.x * each, z: direction.z * each };
     },
     reset() {
       body.setTranslation(START, true);
@@ -106,6 +126,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       velocity = { x: 0, y: 0, z: 0 };
       jukeStepsLeft = 0;
       jukeCooldownStepsLeft = 0;
+      shoveStepsLeft = 0;
     },
     position: () => ({ ...body.translation() }),
     heading: () => heading,
