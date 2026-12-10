@@ -1,13 +1,18 @@
 import * as THREE from 'three';
-import { FIELD, YARD } from '../simulation';
+import { FIELD, YARD, type Vec3 } from '../simulation';
 import type { InterpolatedBody } from './interpolate';
 
 const RETURNER_COLOR = 0x1f5fbf;
+const BALL_COLOR = 0x7a3e12;
+const LANDING_MARKER_COLOR = 0xffe14d;
 
 export interface Renderer {
   readonly camera: THREE.PerspectiveCamera;
-  /** Places body meshes from interpolated snapshot data. The renderer never reads physics. */
-  draw(bodies: readonly InterpolatedBody[]): void;
+  /**
+   * Places body meshes from interpolated snapshot data and shows the Landing Marker at
+   * `landingMarker` (hidden when null). The renderer never reads physics.
+   */
+  draw(bodies: readonly InterpolatedBody[], landingMarker: Vec3 | null): void;
 }
 
 export function createRenderer(container: HTMLElement): Renderer {
@@ -34,10 +39,14 @@ export function createRenderer(container: HTMLElement): Renderer {
   });
 
   const meshes = new Map<string, THREE.Object3D>();
+  const marker = createLandingMarker();
+  scene.add(marker);
 
   return {
     camera,
-    draw(bodies) {
+    draw(bodies, landingMarker) {
+      marker.visible = landingMarker !== null;
+      if (landingMarker) marker.position.set(landingMarker.x, landingMarker.y + 0.02, landingMarker.z);
       for (const body of bodies) {
         let mesh = meshes.get(body.id);
         if (!mesh) {
@@ -54,6 +63,7 @@ export function createRenderer(container: HTMLElement): Renderer {
 }
 
 function createBodyMesh(id: string): THREE.Object3D {
+  if (id === 'ball') return createBallMesh();
   // Placeholder capsule matching the simulation's Returner capsule (radius 0.35, half height 0.55).
   const group = new THREE.Group();
   const color = id === 'returner' ? RETURNER_COLOR : 0xcccccc;
@@ -69,6 +79,41 @@ function createBodyMesh(id: string): THREE.Object3D {
   nose.position.set(0, 0.45, 0.35);
   group.add(capsule, nose);
   return group;
+}
+
+function createBallMesh(): THREE.Object3D {
+  // Placeholder football: a prolate spheroid around the simulation's 0.11 m ball.
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 16, 12),
+    new THREE.MeshStandardMaterial({ color: BALL_COLOR }),
+  );
+  ball.scale.set(1, 1, 1.5);
+  return ball;
+}
+
+/** A flat ghost ring with a faint disc, lying on the field. */
+function createLandingMarker(): THREE.Object3D {
+  const marker = new THREE.Group();
+  const material = new THREE.MeshBasicMaterial({
+    color: LANDING_MARKER_COLOR,
+    transparent: true,
+    opacity: 0.75,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.1, 40), material);
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.9, 40),
+    new THREE.MeshBasicMaterial({
+      color: LANDING_MARKER_COLOR,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+    }),
+  );
+  for (const mesh of [ring, disc]) mesh.rotation.x = -Math.PI / 2;
+  marker.add(ring, disc);
+  marker.visible = false;
+  return marker;
 }
 
 function createField(): THREE.Object3D {

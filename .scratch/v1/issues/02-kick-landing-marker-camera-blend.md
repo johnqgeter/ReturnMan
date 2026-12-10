@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Kick is launched from a seed with distance and hang time drawn from configured ranges
-- [ ] Landing point always stays in bounds; no onside kicks
-- [ ] Simulation emits a kick-launched event and exposes ball state and the predicted Landing Marker position in the snapshot
-- [ ] Landing Marker is rendered on the field at the predicted spot
-- [ ] Camera blends smoothly from third person to over-the-shoulder as the ball descends and stays there
-- [ ] Tests: across many seeds the ball lands in bounds and beyond the kick line; the Landing Marker matches the actual landing spot within a tolerance; the same seed gives the same kick
+- [x] Kick is launched from a seed with distance and hang time drawn from configured ranges
+- [x] Landing point always stays in bounds; no onside kicks
+- [x] Simulation emits a kick-launched event and exposes ball state and the predicted Landing Marker position in the snapshot
+- [ ] Landing Marker is rendered on the field at the predicted spot (implemented in `src/shell/renderer.ts`; needs a browser check)
+- [ ] Camera blends smoothly from third person to over-the-shoulder as the ball descends and stays there (implemented in `src/shell/camera.ts`; needs a browser check)
+- [x] Tests: across many seeds the ball lands in bounds and beyond the kick line; the Landing Marker matches the actual landing spot within a tolerance; the same seed gives the same kick

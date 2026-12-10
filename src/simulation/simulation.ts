@@ -1,12 +1,17 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { FIELD } from './field';
+import { BALL_RADIUS, createBall } from './ball';
+import { FIELD, yardLineZ } from './field';
+import { drawKick, launchVelocity, predictLanding } from './kick';
+import { createRandom } from './random';
 import { createReturner } from './returner';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import type {
   BestReturnStore,
   ControlIntent,
+  ReturnPhase,
   SimulationEvent,
   TerrainBlock,
+  Vec3,
   WorldSnapshot,
 } from './types';
 
@@ -14,6 +19,8 @@ import type {
 export const STEP_SECONDS = 1 / 60;
 
 const GRAVITY = -9.81;
+/** The kicking team's 35-yard line, measured from the Returner's own goal line. */
+const KICK_LINE_Z = yardLineZ(100 - 35);
 
 export interface SimulationOptions {
   /** Seeds the kick sequence. */
@@ -49,18 +56,43 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
 
   createGround(world, options.terrain ?? []);
   const returner = createReturner(RAPIER, world, tuning);
+  const tee = { x: 0, y: BALL_RADIUS, z: KICK_LINE_Z };
+  const ball = createBall(RAPIER, world, tee);
+  const random = createRandom(options.seed);
+
+  // The kick launches automatically a fixed delay after the Return starts, so the player has a
+  // moment to get set. Step counts (not accumulated seconds) keep the timing exact.
+  const kickStep = Math.round(tuning.kickDelaySeconds / STEP_SECONDS);
 
   let stepCount = 0;
+  let phase: ReturnPhase = 'waiting-for-kick';
+  let landingMarker: Vec3 | null = null;
 
   return {
     step(intent) {
+      const events: SimulationEvent[] = [];
+      if (phase === 'waiting-for-kick' && stepCount + 1 >= kickStep) {
+        phase = 'ball-in-flight';
+        const kick = drawKick(random, tuning, tee);
+        const velocity = launchVelocity(tee, kick.target, kick.hangSeconds, GRAVITY);
+        ball.launch(velocity);
+        landingMarker = predictLanding(tee, velocity, GRAVITY, STEP_SECONDS);
+        events.push({ type: 'kick-launched' });
+      }
       returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
       world.step();
+      ball.afterStep();
       stepCount++;
-      return [];
+      return events;
     },
     snapshot() {
-      return { step: stepCount, phase: 'waiting-for-kick', bodies: [returner.snapshot()] };
+      return {
+        step: stepCount,
+        phase,
+        bodies: [returner.snapshot(), ball.bodySnapshot()],
+        ball: ball.snapshot(),
+        landingMarker,
+      };
     },
   };
 }
@@ -83,3 +115,4 @@ function createGround(world: RAPIER.World, terrain: readonly TerrainBlock[]) {
     );
   }
 }
+

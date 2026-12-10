@@ -41,15 +41,34 @@ export interface BodySnapshot {
   readonly rotation: Quat;
 }
 
+/** on-tee before the kick, in-flight once kicked, landed once it first touches the ground. */
+export type BallState = 'on-tee' | 'in-flight' | 'landed';
+
+export interface BallSnapshot {
+  readonly state: BallState;
+  readonly position: Vec3;
+  /** Linear velocity in metres per second. */
+  readonly velocity: Vec3;
+}
+
 export interface WorldSnapshot {
   /** Number of fixed steps advanced since the simulation was created. */
   readonly step: number;
   readonly phase: ReturnPhase;
+  /** Every moving body by stable ID, including the Returner ('returner') and the ball ('ball'). */
   readonly bodies: readonly BodySnapshot[];
+  readonly ball: BallSnapshot;
+  /** Predicted spot (on the ground) where the kick will come down; null before the kick. */
+  readonly landingMarker: Vec3 | null;
 }
 
-/** Ordered domain events emitted by a step. Later tickets add kick, catch, contact and end events. */
-export type SimulationEvent = never;
+/** The kick has left the tee; the ball is in flight. */
+export interface KickLaunchedEvent {
+  readonly type: 'kick-launched';
+}
+
+/** Ordered domain events emitted by a step. Later tickets add catch, contact and end events. */
+export type SimulationEvent = KickLaunchedEvent;
 
 /** Port for persisting the best Return across sessions. */
 export interface BestReturnStore {

@@ -1,5 +1,5 @@
 import { createSimulation, STEP_SECONDS, type WorldSnapshot } from './simulation';
-import { placeThirdPersonCamera } from './shell/camera';
+import { createCameraRig } from './shell/camera';
 import { createInputAdapter } from './shell/input';
 import { interpolateBodies } from './shell/interpolate';
 import { createLocalStorageBestReturnStore } from './shell/local-storage-best-return-store';
@@ -17,6 +17,7 @@ async function boot() {
     storage: createLocalStorageBestReturnStore(),
   });
   const renderer = createRenderer(document.body);
+  const cameraRig = createCameraRig();
   const input = createInputAdapter(document.body, (locked) => {
     overlay.classList.toggle('hidden', locked);
   });
@@ -38,8 +39,12 @@ async function boot() {
 
     const bodies = interpolateBodies(previous, current, accumulator / STEP_SECONDS);
     const returner = bodies.find((b) => b.id === 'returner');
-    if (returner) placeThirdPersonCamera(renderer.camera, returner, input.intent().heading, input.pitch());
-    renderer.draw(bodies);
+    if (returner) {
+      cameraRig.place(renderer.camera, returner, input.intent().heading, input.pitch(), current);
+    }
+    // The Landing Marker shows only while the kick is in the air.
+    const marker = current.ball.state === 'in-flight' ? current.landingMarker : null;
+    renderer.draw(bodies, marker);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
