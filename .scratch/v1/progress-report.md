@@ -10,8 +10,8 @@ Updated after every ticket. Branch: `v1-slice` (local commits only, nothing push
 | 02 | Kick, Landing Marker, camera blend | Done | 8fe51df | 18 |
 | 03 | Jukes | Done | 09634be | 25 |
 | 04 | Snapshot recorder | Done | a47ac75 | 30 |
-| 05 | Catching and the Return loop | Done | (see git log) | 40 |
-| 06 | Out of bounds, touchdowns, best Return | Not started | | |
+| 05 | Catching and the Return loop | Done | bbf158c | 40 |
+| 06 | Out of bounds, touchdowns, best Return | Done | (see git log) | 49 |
 | 07 | Defender, Bump, Tackle | Not started | | |
 | 08 | Settings panel | Not started | | |
 | 09 | Mixamo characters and arm IK | Not started | | |
@@ -28,6 +28,8 @@ Each ticket was built by a subagent using the `tdd` skill, testing only through 
 
 - **05**: Return phases, `startNextReturn()`, and the events `caught` / `muff {cause}` / `return-ended {reason, returnYards, endSpot}`. The catch zone is a sphere in front of the chest, checked against the ball's path each step so a fast ball can't skip through. Catch Score weights: 0.35 relative speed, 0.35 contact angle, 0.3 approach; threshold 0.7. Ground contact now comes from a real Rapier event. Collision groups keep the ball and characters from physically colliding. The HUD shows Return Yards and the end reason; Enter or a click starts the next kick. **Tuning concern:** standing still facing an ordinary kick is a clean catch, so catching may be too easy; only a fast ball, a bad angle, or running away gives a Muff. Rounding: nearest yard, halves round downfield.
 
+- **06**: Out of bounds ends where the Returner's centre crosses the sideline (interpolated within the step); a touchdown ends on the goal line. If both happen in one step, out of bounds wins. `snapshot().bestReturn` is loaded from the store and saved only when beaten. Any finished Return can become the best, including a 0 or a negative result when nothing better exists. The HUD shows "Best: N".
+
 ## Needs you (cannot be checked by tests)
 
 - Play in a browser: run `npm run dev` and open http://localhost:5173. Check movement feel, the Juke distance, the camera blend and the Landing Marker.
@@ -35,4 +37,4 @@ Each ticket was built by a subagent using the `tdd` skill, testing only through 
 
 ## Open issues and decisions made along the way
 
-(none yet)
+- **Running out the back of your own end zone does not end the Return.** Only the sidelines are out of bounds. In real football that would be a safety. Decide whether the end line should end the Return (at the end line, with negative Return Yards).

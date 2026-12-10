@@ -83,13 +83,26 @@ export interface WorldSnapshot {
   readonly catchSpot: Vec3 | null;
   /** How the Return ended; null until the phase is 'ended'. */
   readonly result: ReturnResult | null;
+  /**
+   * The best Return: the highest Return Yards of any finished Return so far, including Returns
+   * from earlier sessions (read from the BestReturnStore at creation). Null until any Return has
+   * ever finished. Every finished Return counts, so a Muff's 0 is the best while nothing beats it.
+   */
+  readonly bestReturn: number | null;
 }
 
 /**
- * Why a Return ended. Later tickets add 'tackle', 'out-of-bounds' and 'touchdown'; each ends the
- * Return at an end spot that is scored with the general Return Yards rule.
+ * Why a Return ended. Every reason but 'muff' ends the Return at an end spot after a catch, scored
+ * with the general Return Yards rule (there are no touchbacks; a catch in the own end zone is
+ * returned like any other, and its Return Yards can be negative):
+ * - 'out-of-bounds': the Returner's capsule centre crossed a sideline while carrying; the end spot
+ *   is the crossing point on the sideline.
+ * - 'touchdown': the Returner's capsule centre reached the opponent goal line while carrying (and
+ *   did not go out of bounds that step); the end spot is on the goal line, so Return Yards are
+ *   measured to the goal line.
+ * A later ticket adds 'tackle'.
  */
-export type ReturnEndReason = 'muff';
+export type ReturnEndReason = 'muff' | 'out-of-bounds' | 'touchdown';
 
 export interface ReturnResult {
   readonly reason: ReturnEndReason;

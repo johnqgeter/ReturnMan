@@ -97,6 +97,8 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   let landingMarker: Vec3 | null = null;
   let catchSpot: Vec3 | null = null;
   let result: ReturnResult | null = null;
+  // The highest Return Yards of any finished Return so far, across sessions; null if none.
+  let bestReturn: number | null = options.storage.load();
   const collisionEvents = new RAPIER.EventQueue(true);
 
   /**
@@ -107,6 +109,12 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     phase = 'ended';
     const yards = endSpot && catchSpot ? returnYards(catchSpot, endSpot) : 0;
     result = { reason, returnYards: yards, endSpot };
+    // Every finished Return competes for the best, a Muff's 0 included; the store is written
+    // only when the best actually changes.
+    if (bestReturn === null || yards > bestReturn) {
+      bestReturn = yards;
+      options.storage.save(yards);
+    }
     events.push({ type: 'return-ended', ...result });
   }
 
@@ -129,6 +137,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       const juked = returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
       if (juked) events.push(juked);
       const ballBefore = ball.snapshot().position;
+      const returnerBefore = returner.position();
       world.step(collisionEvents);
       const touchedGround = ball.afterStep(collisionEvents);
       if (phase === 'ball-in-flight') {
@@ -157,6 +166,13 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
           muff('landed-untouched', events);
         }
       }
+      if (phase === 'carrying') {
+        const after = returner.position();
+        const crossing = sidelineCrossing(returnerBefore, after);
+        const touchdown = goalLineCrossing(returnerBefore, after);
+        if (crossing) endReturn('out-of-bounds', crossing, events);
+        else if (touchdown) endReturn('touchdown', touchdown, events);
+      }
       if (ball.snapshot().state === 'held') {
         const pose = carryPose(returner.position(), returner.heading());
         ball.carry(pose.position, pose.rotation);
@@ -174,6 +190,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         landingMarker,
         catchSpot,
         result,
+        bestReturn,
       };
     },
     startNextReturn() {
@@ -189,6 +206,33 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       return recorder.frames();
     },
   };
+}
+
+const SIDELINE_X = FIELD.width / 2;
+
+/**
+ * Where the Returner went out of bounds this step, if they did: the point on the sideline where
+ * their capsule centre crossed it (y = 0), found by interpolating between the centre before and
+ * after the step. Null while the centre is still on or inside both sidelines.
+ */
+function sidelineCrossing(before: Vec3, after: Vec3): Vec3 | null {
+  if (Math.abs(after.x) <= SIDELINE_X) return null;
+  const sideline = Math.sign(after.x) * SIDELINE_X;
+  // Fraction of the step at which the centre reached the sideline (0 if it started beyond it).
+  const t = Math.abs(before.x) >= SIDELINE_X ? 0 : (sideline - before.x) / (after.x - before.x);
+  return { x: sideline, y: 0, z: before.z + t * (after.z - before.z) };
+}
+
+/**
+ * Where the Returner scored a touchdown this step, if they did: the point on the opponent goal
+ * line where their capsule centre reached it (y = 0), interpolated across the step. Return Yards
+ * for a touchdown are therefore measured to the goal line, however far past it the step carried.
+ */
+function goalLineCrossing(before: Vec3, after: Vec3): Vec3 | null {
+  const goal = FIELD.opponentGoalLineZ;
+  if (after.z < goal) return null;
+  const t = before.z >= goal ? 0 : (goal - before.z) / (after.z - before.z);
+  return { x: before.x + t * (after.x - before.x), y: 0, z: goal };
 }
 
 function createGround(world: RAPIER.World, terrain: readonly TerrainBlock[]) {
