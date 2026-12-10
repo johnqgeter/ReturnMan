@@ -6,6 +6,7 @@ import {
   type CharacterModel,
   type CharacterTint,
   type CharacterView,
+  type PartPose,
 } from './character-view';
 import type { InterpolatedBody } from './interpolate';
 
@@ -101,8 +102,19 @@ export function createRenderer(container: HTMLElement): Renderer {
       if (landingMarker) marker.position.set(landingMarker.x, landingMarker.y + 0.02, landingMarker.z);
       const ballBody = bodies.find((b) => b.id === 'ball');
       if (ballBody) ballPosition.set(ballBody.position.x, ballBody.position.y, ballBody.position.z);
+      const ragdolls = ragdollPartsByCharacter(bodies);
+      // Bodies missing from this frame (ragdoll parts after the next Return starts) are hidden.
+      for (const mesh of meshes.values()) mesh.visible = false;
       for (const body of bodies) {
-        const view = characterViewFor(body.id);
+        const [character, part] = body.id.split('/');
+        const parts = ragdolls.get(body.id);
+        const view = characterViewFor(character!);
+        if (view && part) continue; // the view draws its ragdoll from the character's own body
+        if (view && parts) {
+          // Tackled: the skeleton follows the ragdoll (ADR 0003); the capsule is only an anchor.
+          view.followRagdoll(parts, time);
+          continue;
+        }
         if (view) {
           // Only the Returner reaches for the ball: by the pre-catch zone while it flies, and
           // fully while it is held so the hands carry it.
@@ -121,6 +133,8 @@ export function createRenderer(container: HTMLElement): Renderer {
           meshes.set(body.id, mesh);
           scene.add(mesh);
         }
+        // Without the model, a tackled character shows its ragdoll parts instead of its capsule.
+        mesh.visible = !parts;
         mesh.position.set(body.position.x, body.position.y, body.position.z);
         mesh.quaternion.set(body.rotation.x, body.rotation.y, body.rotation.z, body.rotation.w);
       }
@@ -130,8 +144,28 @@ export function createRenderer(container: HTMLElement): Renderer {
   };
 }
 
+/** Each character's ragdoll parts this frame, by part name, keyed by the character's ID. */
+function ragdollPartsByCharacter(bodies: readonly InterpolatedBody[]): Map<string, Map<string, PartPose>> {
+  const result = new Map<string, Map<string, PartPose>>();
+  for (const body of bodies) {
+    const [character, part] = body.id.split('/');
+    if (!part) continue;
+    let parts = result.get(character!);
+    if (!parts) result.set(character!, (parts = new Map()));
+    parts.set(part, body);
+  }
+  return result;
+}
+
 function createBodyMesh(id: string): THREE.Object3D {
   if (id === 'ball') return createBallMesh();
+  const [character, part] = id.split('/');
+  if (part) {
+    // Placeholder ragdoll part: a small block in the character's colour.
+    const color = character === 'returner' ? RETURNER_COLOR : DEFENDER_COLOR;
+    const size = part === 'torso' ? [0.34, 0.44, 0.22] : part === 'pelvis' ? [0.3, 0.18, 0.2] : part === 'head' ? [0.22, 0.22, 0.22] : [0.1, 0.25, 0.1];
+    return new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), new THREE.MeshStandardMaterial({ color }));
+  }
   // Placeholder capsule matching the simulation's character capsule (radius 0.35, half height 0.55).
   const group = new THREE.Group();
   const color = id === 'returner' ? RETURNER_COLOR : id === 'defender' ? DEFENDER_COLOR : 0xcccccc;

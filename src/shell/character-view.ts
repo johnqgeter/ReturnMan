@@ -24,6 +24,38 @@ const RUN_CLIP_SPEED = 5.5;
 const SPEED_SMOOTHING = 10;
 /** Speeds above this between two frames are teleports (a new Return), not running. */
 const TELEPORT_SPEED = 30;
+/** Time over which the skeleton blends from its last animated pose onto the ragdoll, seconds. */
+const RAGDOLL_BLEND_SECONDS = 0.15;
+
+/**
+ * Which ragdoll part drives which bone (ADR 0003), and the direction from the bone toward its
+ * child bone along the part's long axis in the simulation's standing pose (the character's frame:
+ * +y up, +z forward). Bones not listed keep their last animated local pose and ride along.
+ */
+const RAGDOLL_BONES: readonly { bone: string; child: string; part: string; axis: [number, number, number] }[] = [
+  { bone: 'Hips', child: 'Spine', part: 'pelvis', axis: [0, 1, 0] },
+  { bone: 'Spine2', child: 'Neck', part: 'torso', axis: [0, 1, 0] },
+  { bone: 'Head', child: 'HeadTop_End', part: 'head', axis: [0, 1, 0] },
+  ...(['Left', 'Right'] as const).flatMap((side) => {
+    const s = side.toLowerCase();
+    return [
+      { bone: `${side}Arm`, child: `${side}ForeArm`, part: `upper-arm-${s}`, axis: [0, -1, 0] as [number, number, number] },
+      { bone: `${side}ForeArm`, child: `${side}Hand`, part: `lower-arm-${s}`, axis: [0, -1, 0] as [number, number, number] },
+      { bone: `${side}Hand`, child: `${side}HandMiddle1`, part: `hand-${s}`, axis: [0, -1, 0] as [number, number, number] },
+      { bone: `${side}UpLeg`, child: `${side}Leg`, part: `upper-leg-${s}`, axis: [0, -1, 0] as [number, number, number] },
+      { bone: `${side}Leg`, child: `${side}Foot`, part: `lower-leg-${s}`, axis: [0, -1, 0] as [number, number, number] },
+      { bone: `${side}Foot`, child: `${side}ToeBase`, part: `foot-${s}`, axis: [0, 0, 1] as [number, number, number] },
+    ];
+  }),
+];
+/** Centre of the simulation's ragdoll pelvis above the feet in its standing pose (src/simulation/ragdoll.ts). */
+const RAGDOLL_PELVIS_HEIGHT = 0.98;
+
+/** A ragdoll part's pose as the renderer reads it from a snapshot. */
+export interface PartPose {
+  readonly position: THREE.Vector3Like;
+  readonly rotation: THREE.QuaternionLike;
+}
 
 export interface CharacterModel {
   /** Scaled so its feet are at y = 0 and it is CHARACTER_HEIGHT tall, facing +z. */
@@ -106,6 +138,14 @@ export interface CharacterView {
   ): void;
   /** World pose and velocity of every bone as of the last update. */
   boneStates(): ReadonlyMap<string, BoneState>;
+  /**
+   * Drives the skeleton from the character's ragdoll parts (by part name, e.g. 'torso') at
+   * simulation time `time`, instead of from the capsule and the animation. On the first call
+   * after animating, the bones blend from their last animated pose onto the parts over
+   * RAGDOLL_BLEND_SECONDS, hiding that the ragdoll starts from a standing pose; after that they
+   * follow the parts fully. The next update() goes back to animating.
+   */
+  followRagdoll(parts: ReadonlyMap<string, PartPose>, time: number): void;
 }
 
 export function createCharacterView(model: CharacterModel, tint: CharacterTint): CharacterView {
@@ -131,6 +171,7 @@ export function createCharacterView(model: CharacterModel, tint: CharacterTint):
   });
   if (!skeleton) throw new Error('character model has no skeleton');
   const bones = new Map(skeleton.bones.map((b) => [b.name, b]));
+  const ragdollRig = rigForRagdoll(body, bones);
 
   const mixer = new THREE.AnimationMixer(body);
   const action = (name: string) => {
@@ -225,11 +266,52 @@ export function createCharacterView(model: CharacterModel, tint: CharacterTint):
     statesTime = time;
   }
 
+  // The ragdoll blend: when it started and each driven bone's animated local pose at that moment.
+  let ragdoll: { since: number; from: Map<THREE.Bone, THREE.Quaternion>; hipsFrom: THREE.Vector3 } | null = null;
+  const rag = {
+    q: new THREE.Quaternion(),
+    parent: new THREE.Quaternion(),
+    p: new THREE.Vector3(),
+  };
+
+  function followRagdoll(parts: ReadonlyMap<string, PartPose>, time: number) {
+    if (!ragdoll) {
+      ragdoll = {
+        since: time,
+        from: new Map(ragdollRig.map(({ bone }) => [bone, bone.quaternion.clone()])),
+        hipsFrom: ragdollRig.find((r) => r.hipsOffset)?.bone.position.clone() ?? new THREE.Vector3(),
+      };
+    }
+    const w = THREE.MathUtils.clamp((time - ragdoll.since) / RAGDOLL_BLEND_SECONDS, 0, 1);
+    for (const { bone, part, offset, hipsOffset } of ragdollRig) {
+      const pose = parts.get(part);
+      const parent = bone.parent;
+      if (!pose || !parent) continue;
+      parent.updateWorldMatrix(true, false);
+      // Target world rotation: the part's rotation times the bone's standing offset from it.
+      rag.q.set(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w);
+      const partRotation = rag.q.clone();
+      rag.q.multiply(offset);
+      parent.getWorldQuaternion(rag.parent);
+      rag.q.premultiply(rag.parent.invert());
+      bone.quaternion.copy(ragdoll.from.get(bone)!).slerp(rag.q, w);
+      if (hipsOffset) {
+        rag.p.copy(hipsOffset).applyQuaternion(partRotation).add(pose.position);
+        parent.worldToLocal(rag.p);
+        bone.position.copy(ragdoll.hipsFrom).lerp(rag.p, w);
+      }
+      bone.updateWorldMatrix(false, true);
+    }
+    recordBoneStates(time);
+  }
+
   return {
     root,
     skeleton,
     bone: (name) => bones.get(name),
+    followRagdoll,
     update(position, rotation, time, reach) {
+      ragdoll = null;
       root.position.set(position.x, position.y - CAPSULE_CENTRE_TO_FEET, position.z);
       root.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
 
@@ -257,6 +339,42 @@ export function createCharacterView(model: CharacterModel, tint: CharacterTint):
     },
     boneStates: () => states,
   };
+}
+
+interface RagdollBone {
+  readonly bone: THREE.Bone;
+  readonly part: string;
+  /** The bone's world rotation relative to its part when both stand in the ragdoll's pose. */
+  readonly offset: THREE.Quaternion;
+  /** For the hips only: the bone's position relative to the pelvis part, in the part's frame. */
+  readonly hipsOffset: THREE.Vector3 | null;
+}
+
+/**
+ * Works out, from the model's rest pose (feet at the origin, facing +z, as cloned), how each
+ * driven bone sits on its ragdoll part when the model stands in the ragdoll's starting pose: each
+ * bone is swung (shortest arc) from its rest direction onto its part's long axis, which keeps its
+ * rest twist (arms swing down from the T-pose with their natural roll). Parents come first.
+ */
+function rigForRagdoll(body: THREE.Object3D, bones: ReadonlyMap<string, THREE.Bone>): RagdollBone[] {
+  body.updateMatrixWorld(true);
+  const rig: RagdollBone[] = [];
+  for (const { bone: name, child: childName, part, axis } of RAGDOLL_BONES) {
+    const bone = bones.get(`mixamorig${name}`);
+    const child = bones.get(`mixamorig${childName}`);
+    if (!bone || !child) continue;
+    const at = bone.getWorldPosition(new THREE.Vector3());
+    const toward = child.getWorldPosition(new THREE.Vector3()).sub(at);
+    const offset = bone.getWorldQuaternion(new THREE.Quaternion());
+    if (toward.lengthSq() > 1e-10) {
+      const swing = new THREE.Quaternion().setFromUnitVectors(toward.normalize(), new THREE.Vector3(...axis));
+      offset.premultiply(swing);
+    }
+    const hipsOffset = name === 'Hips' ? at.clone().sub(new THREE.Vector3(0, RAGDOLL_PELVIS_HEIGHT, 0)) : null;
+    rig.push({ bone, part, offset, hipsOffset });
+  }
+  const depth = (o: THREE.Object3D): number => (o.parent ? 1 + depth(o.parent) : 0);
+  return rig.sort((a, b) => depth(a.bone) - depth(b.bone));
 }
 
 const ik = {

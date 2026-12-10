@@ -71,7 +71,15 @@ export interface WorldSnapshot {
   /** Number of fixed steps advanced since the simulation was created. */
   readonly step: number;
   readonly phase: ReturnPhase;
-  /** Every moving body by stable ID: the Returner ('returner'), the ball ('ball') and the Defender ('defender'). */
+  /**
+   * Every moving body by stable ID: the Returner ('returner'), the ball ('ball') and the Defender
+   * ('defender'). From a Tackle until the next Return starts, each character is also a ragdoll
+   * (ADR 0003) whose parts appear as '<character>/<part>': head, torso, pelvis,
+   * upper-arm-left/right, lower-arm-left/right, hand-left/right, upper-leg-left/right,
+   * lower-leg-left/right and foot-left/right. Meanwhile the character's own body stays listed,
+   * frozen where the Tackle happened (its capsule no longer moves or collides): an anchor for the
+   * camera, not the character's pose. The parts start from a standing pose, not the animated one.
+   */
   readonly bodies: readonly BodySnapshot[];
   readonly ball: BallSnapshot;
   /**

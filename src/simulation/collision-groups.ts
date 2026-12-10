@@ -6,6 +6,8 @@
 const GROUND = 0x0001;
 const BALL = 0x0002;
 const CHARACTER = 0x0004;
+const RETURNER_RAGDOLL = 0x0008;
+const DEFENDER_RAGDOLL = 0x0010;
 
 function groups(membership: number, filter: number): number {
   return (membership << 16) | filter;
@@ -27,3 +29,13 @@ export const CHARACTER_GROUPS = groups(CHARACTER, 0xffff & ~BALL);
  * controllers blocking each other, so a contact's closing speed is never clipped by a block.
  */
 export const CHARACTER_MOVEMENT_GROUPS = groups(CHARACTER, 0xffff & ~BALL & ~CHARACTER);
+
+/**
+ * Ragdoll parts (after a Tackle) collide with the ground, terrain and the other character's
+ * ragdoll. Parts of one ragdoll pass through each other (their joints hold them together, and
+ * touching neighbours would fight the joints), and the ball and the disabled capsules are left out.
+ */
+export const RAGDOLL_GROUPS = {
+  returner: groups(RETURNER_RAGDOLL, 0xffff & ~BALL & ~CHARACTER & ~RETURNER_RAGDOLL),
+  defender: groups(DEFENDER_RAGDOLL, 0xffff & ~BALL & ~CHARACTER & ~DEFENDER_RAGDOLL),
+} as const;

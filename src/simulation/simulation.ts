@@ -5,6 +5,8 @@ import { FIELD, yardLineZ } from './field';
 import { createDefender, type Defender } from './defender';
 import { drawKick, launchVelocity, predictLanding } from './kick';
 import { snapshotBody, type MovingBody } from './moving-body';
+import { RAGDOLL_GROUPS } from './collision-groups';
+import { createRagdoll, type Ragdoll } from './ragdoll';
 import { createRandom } from './random';
 import { createSnapshotRecorder } from './recorder';
 import { CHARACTER_HALF_HEIGHT, CHARACTER_RADIUS, createReturner } from './returner';
@@ -34,6 +36,8 @@ const KICK_LINE_Z = yardLineZ(100 - 35);
 const DEFENDER_START_X = 4;
 /** Gap (beyond the capsules' radii) at which the Defender and the Returner count as touching. */
 const CONTACT_TOLERANCE = 0.1;
+/** Where a tackled Returner clutches the ball: in front of the ragdoll's torso, in its frame. */
+const BALL_ON_CHEST = { x: 0, y: 0.05, z: 0.22 };
 
 export interface SimulationOptions {
   /** Seeds the kick sequence. */
@@ -64,7 +68,8 @@ export interface Simulation {
    * Starts the next Return (usually once the current one has ended): puts the Returner, the Defender and the
    * ball back at their starting spots, clears the catch spot and result, and returns to
    * 'waiting-for-kick'. The kick launches after the usual delay and is the next one in the seeded
-   * sequence. The snapshot recorder keeps rolling across Returns.
+   * sequence. A Tackle's ragdolls are removed and both characters get their capsules back. The
+   * snapshot recorder keeps rolling across Returns.
    */
   startNextReturn(): void;
   /**
@@ -84,6 +89,8 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   const tuning: Tuning = { ...DEFAULT_TUNING, ...options.tuning };
   const world = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 });
   world.timestep = STEP_SECONDS;
+  // Twice Rapier's default, so the ragdolls' joints hold their limits when the bodies pile up.
+  world.numSolverIterations = 8;
 
   createGround(world, options.terrain ?? []);
   const returner = createReturner(RAPIER, world, tuning);
@@ -94,7 +101,8 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       ? null
       : createDefender(RAPIER, world, tuning, { x: DEFENDER_START_X, z: KICK_LINE_Z });
   const random = createRandom(options.seed);
-  // Every moving body, by stable ID. Later bodies (ragdoll parts) join this list.
+  // Every moving body, by stable ID. Ragdoll parts join this list on a Tackle and leave it when
+  // the next Return starts.
   const movingBodies: MovingBody[] = [returner.movingBody, ball.movingBody];
   if (defender) movingBodies.push(defender.movingBody);
   const recorder = createSnapshotRecorder(
@@ -136,6 +144,56 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   // Whether the capsules touched after the previous step: a contact happens on first touch only.
   let touching = false;
 
+  // Both characters' ragdolls after a Tackle, until the next Return starts; null otherwise.
+  let ragdolls: { returner: Ragdoll; defender: Ragdoll } | null = null;
+
+  /**
+   * On a Tackle both characters go limp (ADR 0003): each capsule is disabled where it stands (it
+   * stays in the snapshot, frozen at the Tackle spot, as the character's anchor) and a ragdoll
+   * takes over. Each ragdoll starts from the core's standing pose at its capsule, moving with the
+   * capsule's velocity plus the hit along `normal` (from the Defender toward the Returner).
+   */
+  function goLimp(defender: Defender, normal: { x: number; z: number }, contactSpeed: number) {
+    const transfer = contactSpeed * tuning.tackleMomentumTransfer;
+    const topple = contactSpeed * tuning.tackleTopple;
+    const toppleAlongHit = { x: normal.x * topple, y: 0, z: normal.z * topple };
+    const characters = [
+      { id: 'returner', capsule: returner.movingBody.body, velocity: returner.velocity(), push: transfer },
+      { id: 'defender', capsule: defender.movingBody.body, velocity: defender.velocity(), push: -transfer },
+    ] as const;
+    const [r, d] = characters.map(({ id, capsule, velocity, push }) => {
+      const at = capsule.translation();
+      const q = capsule.rotation();
+      capsule.setEnabled(false);
+      const ragdoll = createRagdoll(RAPIER, world, {
+        character: id,
+        feet: { x: at.x, y: at.y - (CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS), z: at.z },
+        heading: 2 * Math.atan2(q.y, q.w),
+        velocity: { x: velocity.x + normal.x * push, y: velocity.y, z: velocity.z + normal.z * push },
+        topple: toppleAlongHit,
+        collisionGroups: RAGDOLL_GROUPS[id],
+      });
+      movingBodies.push(...ragdoll.movingBodies);
+      return ragdoll;
+    });
+    ragdolls = { returner: r!, defender: d! };
+  }
+
+  /** Removes both ragdolls and gives the characters their capsules back. */
+  function standUp() {
+    if (!ragdolls) return;
+    for (const ragdoll of [ragdolls.returner, ragdolls.defender]) {
+      const parts = new Set(ragdoll.movingBodies);
+      ragdoll.remove();
+      for (let i = movingBodies.length - 1; i >= 0; i--) {
+        if (parts.has(movingBodies[i]!)) movingBodies.splice(i, 1);
+      }
+    }
+    returner.movingBody.body.setEnabled(true);
+    defender?.movingBody.body.setEnabled(true);
+    ragdolls = null;
+  }
+
   /**
    * Defender-Returner contact. The characters are kinematic capsules moved by character
    * controllers, so Rapier reports no contact impulse between them; the controllers also ignore
@@ -165,6 +223,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       const spot = { x: r.x, y: 0, z: r.z };
       events.push({ type: 'tackle', contactSpeed, spot });
       endReturn('tackle', spot, events);
+      goLimp(defender, normal, contactSpeed);
     } else {
       events.push({ type: 'bump', contactSpeed });
       returner.shove(normal, STEP_SECONDS);
@@ -199,10 +258,13 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         landingMarker = predictLanding(tee, velocity, GRAVITY, STEP_SECONDS);
         events.push({ type: 'kick-launched' });
       }
-      const juked = returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
+      // A ragdolled character is limp: its capsule neither moves nor takes control.
+      const juked = ragdolls ? null : returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
       if (juked) events.push(juked);
       // The Defender is released by the kick and pursues while the ball is live.
-      if (phase === 'ball-in-flight' || phase === 'carrying') {
+      if (ragdolls) {
+        // Limp after the Tackle, like the Returner.
+      } else if (phase === 'ball-in-flight' || phase === 'carrying') {
         defender?.pursue(
           { position: returner.position(), velocity: returner.velocity() },
           STEP_SECONDS,
@@ -254,7 +316,10 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         touching = false;
       }
       if (ball.snapshot().state === 'held') {
-        const pose = carryPose(returner.position(), returner.heading());
+        // A tackled Returner keeps the ball clutched to the chest as they go down.
+        const pose = ragdolls
+          ? ragdolls.returner.pose('torso', BALL_ON_CHEST)
+          : carryPose(returner.position(), returner.heading());
         ball.carry(pose.position, pose.rotation);
       }
       stepCount++;
@@ -275,6 +340,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       };
     },
     startNextReturn() {
+      standUp();
       returner.reset();
       defender?.reset();
       ball.reset();

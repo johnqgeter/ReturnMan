@@ -80,6 +80,18 @@ export interface Tuning {
    * counts for nothing meanwhile, so one collision never registers as a second, harder contact.
    */
   readonly defenderBumpRecoverySeconds: number;
+  /**
+   * On a Tackle both characters go limp as ragdolls (ADR 0003). This fraction of the contact
+   * speed passes to the whole Returner along the hit (and is taken from the Defender), like two
+   * equal bodies colliding and moving on together at 0.5.
+   */
+  readonly tackleMomentumTransfer: number;
+  /**
+   * Extra velocity along the hit, as a fraction of the contact speed, given to the upper body of
+   * both ragdolls (nothing at the feet, all of it at the shoulders): the Returner is knocked over
+   * backwards and the Defender falls forward on top.
+   */
+  readonly tackleTopple: number;
 }
 
 export const DEFAULT_TUNING: Tuning = {
@@ -107,4 +119,6 @@ export const DEFAULT_TUNING: Tuning = {
   bumpPushDistance: 0.6,
   bumpPushSeconds: 0.15,
   defenderBumpRecoverySeconds: 0.6,
+  tackleMomentumTransfer: 0.5,
+  tackleTopple: 0.3,
 };
