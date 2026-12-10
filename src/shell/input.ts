@@ -1,7 +1,7 @@
 import type { ControlIntent, JukeRequest } from '../simulation';
 
-/** Radians of heading change per pixel of mouse movement. */
-const DEFAULT_SENSITIVITY = 0.0025;
+/** Radians of heading change per pixel of mouse movement at a sensitivity multiplier of 1. */
+const BASE_SENSITIVITY = 0.0025;
 const MAX_PITCH = 0.6;
 const MIN_PITCH = -0.35;
 
@@ -18,13 +18,17 @@ export interface InputAdapter {
    * call. Consumes the request.
    */
   takeNextReturnRequest(): boolean;
+  /** Sets the mouse sensitivity multiplier (1 = default) from the settings panel. */
+  setSensitivity(multiplier: number): void;
 }
 
 /**
  * Turns the mouse and W/A/S/D/Shift into a control intent in the Returner's world terms, and
- * owns pointer lock. Clicking `lockTarget` captures the mouse. A/D request a Juke left/right
- * (never strafing): one request per key press, delivered in the next intent. Esc (settings) is
- * wired by a later ticket; Space is deliberately unbound. Enter or a click while the mouse is captured
+ * owns pointer lock. Clicking `lockTarget` captures the mouse; that click never counts as a
+ * next-Return request. A/D request a Juke left/right
+ * (never strafing): one request per key press, delivered in the next intent. Esc releases pointer lock
+ * (handled by the browser; `onLockChange(false)` lets the shell open settings); Space is
+ * deliberately unbound. Enter or a click while the mouse is captured
  * requests the next Return.
  */
 export function createInputAdapter(
@@ -40,9 +44,11 @@ export function createInputAdapter(
   // A Juke pressed since the last intent; consumed by the next intent so a held key Jukes once.
   let pendingJuke: JukeRequest = 'none';
   let nextReturnRequested = false;
+  let sensitivity = BASE_SENSITIVITY;
 
   lockTarget.addEventListener('click', () => {
-    if (!locked) void lockTarget.requestPointerLock();
+    // Browsers refuse a re-lock shortly after Esc; the player just clicks again.
+    if (!locked) Promise.resolve(lockTarget.requestPointerLock()).catch(() => {});
     else nextReturnRequested = true;
   });
   document.addEventListener('pointerlockchange', () => {
@@ -55,8 +61,8 @@ export function createInputAdapter(
   });
   document.addEventListener('mousemove', (e) => {
     if (!locked) return;
-    heading -= e.movementX * DEFAULT_SENSITIVITY;
-    pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, pitch + e.movementY * DEFAULT_SENSITIVITY));
+    heading -= e.movementX * sensitivity;
+    pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, pitch + e.movementY * sensitivity));
   });
   window.addEventListener('keydown', (e) => {
     if (!locked) return;
@@ -89,6 +95,9 @@ export function createInputAdapter(
       const requested = nextReturnRequested;
       nextReturnRequested = false;
       return requested;
+    },
+    setSensitivity(multiplier) {
+      sensitivity = BASE_SENSITIVITY * multiplier;
     },
   };
 }

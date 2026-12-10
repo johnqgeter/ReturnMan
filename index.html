@@ -13,6 +13,14 @@
         cursor: pointer; user-select: none; text-align: center;
       }
       #overlay.hidden { display: none; }
+      #overlay { flex-direction: column; gap: 18px; }
+      #settings {
+        min-width: 260px; padding: 16px 20px; border-radius: 10px; cursor: default; text-align: left;
+        background: rgba(10, 20, 14, 0.92); font: 400 16px/1.5 system-ui, sans-serif;
+      }
+      #settings .settings-title { font-weight: 600; font-size: 18px; margin-bottom: 8px; }
+      #settings .settings-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+      #settings input[type='range'] { flex: 1; }
       #hud {
         position: fixed; left: 50%; top: 18%; transform: translateX(-50%); padding: 14px 28px;
         color: #fff; font: 600 20px/1.35 system-ui, sans-serif; text-align: center;
@@ -26,7 +34,9 @@
     </style>
   </head>
   <body>
-    <div id="overlay">Click to play<br /><small>Mouse steers · W run · S backpedal · Shift sprint</small></div>
+    <div id="overlay">
+      <div id="overlay-prompt">Click to play<br /><small>Mouse steers · W run · S backpedal · Shift sprint</small></div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

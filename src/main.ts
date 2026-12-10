@@ -5,13 +5,15 @@ import { createInputAdapter } from './shell/input';
 import { interpolateBodies } from './shell/interpolate';
 import { createLocalStorageBestReturnStore } from './shell/local-storage-best-return-store';
 import { createRenderer } from './shell/renderer';
+import { createSettingsPanel, loadSettings } from './shell/settings';
 
 /** Cap on simulation catch-up after a stall (e.g. a background tab), in steps per frame. */
 const MAX_STEPS_PER_FRAME = 5;
 
 async function boot() {
   const overlay = document.getElementById('overlay');
-  if (!overlay) throw new Error('missing #overlay');
+  const overlayPrompt = document.getElementById('overlay-prompt');
+  if (!overlay || !overlayPrompt) throw new Error('missing #overlay');
 
   const simulation = await createSimulation({
     seed: Math.floor(Math.random() * 2 ** 31),
@@ -20,8 +22,22 @@ async function boot() {
   const renderer = createRenderer(document.body);
   const cameraRig = createCameraRig();
   const hud = createHud(document.body);
+  let settings = loadSettings();
+  // Losing pointer lock (Esc, or the browser releasing it) after play has begun opens settings.
+  // Clicking outside the panel re-locks; clicks inside it stay in the panel.
+  let hasPlayed = false;
   const input = createInputAdapter(document.body, (locked) => {
     overlay.classList.toggle('hidden', locked);
+    if (locked && !hasPlayed) {
+      hasPlayed = true;
+      overlayPrompt.innerHTML = 'Click to resume';
+      overlay.append(settingsPanel.element);
+    }
+  });
+  input.setSensitivity(settings.mouseSensitivity);
+  const settingsPanel = createSettingsPanel(settings, (next) => {
+    settings = next;
+    input.setSensitivity(settings.mouseSensitivity);
   });
 
   let previous: WorldSnapshot = simulation.snapshot();
@@ -30,7 +46,11 @@ async function boot() {
   let lastTime = performance.now();
 
   function frame(now: number) {
-    accumulator += Math.min((now - lastTime) / 1000, MAX_STEPS_PER_FRAME * STEP_SECONDS);
+    // The simulation is paused while the mouse is released (before the first click and while
+    // settings are open): no time accumulates, so play resumes exactly where it stopped.
+    if (input.isLocked()) {
+      accumulator += Math.min((now - lastTime) / 1000, MAX_STEPS_PER_FRAME * STEP_SECONDS);
+    }
     lastTime = now;
     // A next-kick request counts only once the Return has ended; earlier ones are dropped.
     if (input.takeNextReturnRequest() && current.phase === 'ended') {
@@ -51,7 +71,9 @@ async function boot() {
       cameraRig.place(renderer.camera, returner, input.heading(), input.pitch(), current);
     }
     // The Landing Marker shows only while the kick is in the air.
-    const marker = current.ball.state === 'in-flight' ? current.landingMarker : null;
+    // The Landing Marker setting only hides it; the simulation still computes it.
+    const marker =
+      settings.landingMarker && current.ball.state === 'in-flight' ? current.landingMarker : null;
     renderer.draw(bodies, marker);
     hud.update(current);
     requestAnimationFrame(frame);

@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Esc releases pointer lock and opens the settings panel
-- [ ] Landing Marker on/off toggle (on by default); hides the marker only, simulation unaffected
-- [ ] Mouse sensitivity control applied by the input adapter
-- [ ] Clicking back into the game closes the panel and re-enters pointer lock
-- [ ] Settings persist in local storage
-- [ ] Verified by playing (outside the simulation seam)
+- [x] Esc releases pointer lock and opens the settings panel
+- [x] Landing Marker on/off toggle (on by default); hides the marker only, simulation unaffected
+- [x] Mouse sensitivity control applied by the input adapter
+- [x] Clicking back into the game closes the panel and re-enters pointer lock
+- [x] Settings persist in local storage
+- [ ] Verified by playing (outside the simulation seam) — not yet played; confirmed by code inspection only (`src/shell/settings.ts`, `src/shell/input.ts`, `src/main.ts`). The simulation pauses while the mouse is released.
