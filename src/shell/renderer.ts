@@ -1,19 +1,41 @@
 import * as THREE from 'three';
-import { FIELD, YARD, type Vec3 } from '../simulation';
+import { FIELD, YARD, type Vec3, type WorldSnapshot } from '../simulation';
+import {
+  createCharacterView,
+  loadCharacterModel,
+  type CharacterModel,
+  type CharacterTint,
+  type CharacterView,
+} from './character-view';
 import type { InterpolatedBody } from './interpolate';
 
 const RETURNER_COLOR = 0x1f5fbf;
 const DEFENDER_COLOR = 0xc8282d;
+const UNIFORMS: Record<string, CharacterTint> = {
+  returner: { uniform: RETURNER_COLOR, trim: 0xf2f2f2 },
+  defender: { uniform: DEFENDER_COLOR, trim: 0x222222 },
+};
 const BALL_COLOR = 0x7a3e12;
 const LANDING_MARKER_COLOR = 0xffe14d;
+
+/** What the renderer needs besides the interpolated bodies. */
+export interface DrawContext {
+  /** The latest world snapshot (ball state, arm reach). */
+  readonly snapshot: WorldSnapshot;
+  /** Simulation time of the interpolated bodies, in seconds; drives the character animation. */
+  readonly time: number;
+}
 
 export interface Renderer {
   readonly camera: THREE.PerspectiveCamera;
   /**
    * Places body meshes from interpolated snapshot data and shows the Landing Marker at
-   * `landingMarker` (hidden when null). The renderer never reads physics.
+   * `landingMarker` (hidden when null). Characters are placeholder capsules until the character
+   * model has loaded, then animated, tinted models. The renderer never reads physics.
    */
-  draw(bodies: readonly InterpolatedBody[], landingMarker: Vec3 | null): void;
+  draw(bodies: readonly InterpolatedBody[], landingMarker: Vec3 | null, context: DrawContext): void;
+  /** The visual rig of a character ('returner' or 'defender'), once the model has loaded. */
+  characterView(id: string): CharacterView | undefined;
 }
 
 export function createRenderer(container: HTMLElement): Renderer {
@@ -40,15 +62,59 @@ export function createRenderer(container: HTMLElement): Renderer {
   });
 
   const meshes = new Map<string, THREE.Object3D>();
+  const views = new Map<string, CharacterView>();
   const marker = createLandingMarker();
   scene.add(marker);
 
+  // Until the model arrives (or if it fails to load) characters stay as capsules.
+  let characterModel: CharacterModel | null = null;
+  loadCharacterModel().then(
+    (model) => {
+      characterModel = model;
+    },
+    (error: unknown) => console.warn('Character model failed to load; keeping capsules.', error),
+  );
+
+  const ballPosition = new THREE.Vector3();
+
+  function characterViewFor(id: string): CharacterView | undefined {
+    const tint = UNIFORMS[id];
+    if (!tint || !characterModel) return undefined;
+    let view = views.get(id);
+    if (!view) {
+      view = createCharacterView(characterModel, tint);
+      views.set(id, view);
+      scene.add(view.root);
+      const placeholder = meshes.get(id);
+      if (placeholder) {
+        scene.remove(placeholder);
+        meshes.delete(id);
+      }
+    }
+    return view;
+  }
+
   return {
     camera,
-    draw(bodies, landingMarker) {
+    draw(bodies, landingMarker, { snapshot, time }) {
       marker.visible = landingMarker !== null;
       if (landingMarker) marker.position.set(landingMarker.x, landingMarker.y + 0.02, landingMarker.z);
+      const ballBody = bodies.find((b) => b.id === 'ball');
+      if (ballBody) ballPosition.set(ballBody.position.x, ballBody.position.y, ballBody.position.z);
       for (const body of bodies) {
+        const view = characterViewFor(body.id);
+        if (view) {
+          // Only the Returner reaches for the ball: by the pre-catch zone while it flies, and
+          // fully while it is held so the hands carry it.
+          const weight =
+            body.id !== 'returner' || !ballBody
+              ? 0
+              : snapshot.ball.state === 'held'
+                ? 1
+                : snapshot.armReach;
+          view.update(body.position, body.rotation, time, weight > 0 ? { ball: ballPosition, weight } : null);
+          continue;
+        }
         let mesh = meshes.get(body.id);
         if (!mesh) {
           mesh = createBodyMesh(body.id);
@@ -60,6 +126,7 @@ export function createRenderer(container: HTMLElement): Renderer {
       }
       webgl.render(scene, camera);
     },
+    characterView: (id) => views.get(id),
   };
 }
 

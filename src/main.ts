@@ -65,7 +65,8 @@ async function boot() {
       accumulator -= STEP_SECONDS;
     }
 
-    const bodies = interpolateBodies(previous, current, accumulator / STEP_SECONDS);
+    const alpha = accumulator / STEP_SECONDS;
+    const bodies = interpolateBodies(previous, current, alpha);
     const returner = bodies.find((b) => b.id === 'returner');
     if (returner) {
       cameraRig.place(renderer.camera, returner, input.heading(), input.pitch(), current);
@@ -74,7 +75,10 @@ async function boot() {
     // The Landing Marker setting only hides it; the simulation still computes it.
     const marker =
       settings.landingMarker && current.ball.state === 'in-flight' ? current.landingMarker : null;
-    renderer.draw(bodies, marker);
+    renderer.draw(bodies, marker, {
+      snapshot: current,
+      time: (previous.step + (current.step - previous.step) * alpha) * STEP_SECONDS,
+    });
     hud.update(current);
     requestAnimationFrame(frame);
   }

@@ -177,6 +177,17 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     endReturn('muff', null, events);
   }
 
+  function armReach(): number {
+    const flying = ball.snapshot();
+    if (phase !== 'ball-in-flight' || flying.state !== 'in-flight') return 0;
+    const at = returner.position();
+    const b = flying.position;
+    const distance = Math.hypot(b.x - at.x, b.y - at.y, b.z - at.z);
+    const edge = tuning.preCatchZoneRadius;
+    const fullReach = Math.min(edge * 0.5, tuning.catchZone.forward + tuning.catchZone.radius);
+    return Math.max(0, Math.min(1, (edge - distance) / (edge - fullReach)));
+  }
+
   return {
     step(intent) {
       const events: SimulationEvent[] = [];
@@ -256,6 +267,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         phase,
         bodies: movingBodies.map(snapshotBody),
         ball: ball.snapshot(),
+        armReach: armReach(),
         landingMarker,
         catchSpot,
         result,

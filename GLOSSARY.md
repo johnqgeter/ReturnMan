@@ -26,6 +26,10 @@ _Avoid_: Drop, fumble, miss
 How cleanly the ball meets the Returner's hands, judged on relative ball speed, contact angle, and whether the Returner was moving toward the ball. It decides only between a clean catch and a Muff.
 _Avoid_: Catch rating, catch quality
 
+**Pre-catch zone**:
+The space around the Returner in which an incoming kick makes the arms reach for the ball automatically. It only moves the arms; the catch itself is decided at the hands.
+_Avoid_: Reach zone, catch radius
+
 **Landing Marker**:
 A ghost marker on the field showing where the kick will come down. On by default; the player can turn it off.
 _Avoid_: Ghost, target, landing preview

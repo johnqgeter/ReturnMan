@@ -74,6 +74,13 @@ export interface WorldSnapshot {
   /** Every moving body by stable ID: the Returner ('returner'), the ball ('ball') and the Defender ('defender'). */
   readonly bodies: readonly BodySnapshot[];
   readonly ball: BallSnapshot;
+  /**
+   * How far the Returner's arms reach for the ball, from 0 to 1: 0 unless the kick is in flight
+   * inside the pre-catch zone (`tuning.preCatchZoneRadius` around the capsule centre); it rises
+   * linearly from 0 at the zone's edge to 1 once the ball is within the catch zone's reach. Visual
+   * only: the renderer blends arm IK toward the ball by it.
+   */
+  readonly armReach: number;
   /** Predicted spot (on the ground) where the kick will come down; null before the kick. */
   readonly landingMarker: Vec3 | null;
   /**

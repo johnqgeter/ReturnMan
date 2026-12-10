@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] One rigged low-poly Mixamo model used for both characters, with material tints for the two uniforms
-- [ ] Idle, run, and catch animations driven from the world snapshot; the skeleton is visual only
-- [ ] Pre-catch zone around the Returner triggers arm IK that drives the hands toward the ball; the catch clip animates only the body
-- [ ] Ball appears in the hands after a clean catch
-- [ ] Camera and over-the-shoulder view still frame the ball well with the full body visible
-- [ ] Verified by playing; existing simulation tests still pass unchanged
+- [x] One rigged low-poly Mixamo model used for both characters, with material tints for the two uniforms
+- [x] Idle, run, and catch animations driven from the world snapshot; the skeleton is visual only (Xbot has no catch clip: the body plays idle/walk/run and the catch is the arm IK, per the spec)
+- [x] Pre-catch zone around the Returner triggers arm IK that drives the hands toward the ball; the catch clip animates only the body
+- [x] Ball appears in the hands after a clean catch
+- [ ] Camera and over-the-shoulder view still frame the ball well with the full body visible (over-the-shoulder pulled back to 3.2 m so the feet fit; to be confirmed by playing)
+- [ ] Verified by playing; existing simulation tests still pass unchanged (tests pass unchanged plus test/arm-reach.test.ts; not yet played in a browser)

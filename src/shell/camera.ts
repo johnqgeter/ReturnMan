@@ -14,7 +14,8 @@ interface CameraPose {
 }
 
 const THIRD_PERSON: CameraPose = { distance: 6, height: 1.6, side: 0, lookAhead: 4 };
-const OVER_THE_SHOULDER: CameraPose = { distance: 2.4, height: 0.9, side: 0.65, lookAhead: 6 };
+// Far enough back that the Returner's whole body, feet included, stays in frame.
+const OVER_THE_SHOULDER: CameraPose = { distance: 3.2, height: 0.9, side: 0.65, lookAhead: 6 };
 const MIN_CAMERA_Y = 0.4;
 
 export interface CameraRig {

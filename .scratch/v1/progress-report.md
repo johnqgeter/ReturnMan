@@ -13,8 +13,8 @@ Updated after every ticket. Branch: `v1-slice` (local commits only, nothing push
 | 05 | Catching and the Return loop | Done | bbf158c | 40 |
 | 06 | Out of bounds, touchdowns, best Return | Done | 98dc2e8 | 49 |
 | 07 | Defender, Bump, Tackle | Done | b40486f | 58 |
-| 08 | Settings panel | Done | (see git log) | 58 (shell only, no new tests) |
-| 09 | Mixamo characters and arm IK | Not started | | |
+| 08 | Settings panel | Done | d80c508 | 58 (shell only, no new tests) |
+| 09 | Mixamo characters and arm IK | Done | (see git log) | 62 |
 | 10 | Ragdolls on Tackle | Not started | | |
 
 Each ticket was built by a subagent using the `tdd` skill, testing only through the headless simulation (`createSimulation` / `step` / `snapshot` / `recording`). Before each commit I ran `npm test`, `npm run typecheck` and `npm run build`; all passed.
@@ -33,6 +33,8 @@ Each ticket was built by a subagent using the `tdd` skill, testing only through 
 - **07**: The Defender lines up on the kick line, pursues toward an intercept point while the ball is live, and is tinted red. Top speed is 8.5 m/s, 1 m/s below the Returner's sprint. Rapier gives no impulse between kinematic capsules, so **contact strength is the closing speed along the line between their centres** when the capsules first touch. At 4 m/s or more against the ball carrier, it's a Tackle; anything weaker, or any contact before the catch, is a Bump that shoves the Returner 0.6 m. After a Bump the Defender pauses for 0.6 s and its contact doesn't count. New events: `bump` and `tackle {contactSpeed, spot}`. A `defender: false` option lets tests run without a Defender.
 
 - **08**: Esc releases the mouse, which opens a panel with a Landing Marker checkbox and a mouse sensitivity slider (0.25× to 3×). Clicking outside the panel resumes. Settings are stored in local storage under `returnman.settings`, separately from the best Return. **The simulation pauses whenever the mouse isn't captured**, including before your first click, so the kick no longer launches until you click in.
+
+- **09**: Mixamo can't be downloaded without an Adobe login, so the agent used **`Xbot.glb` from the three.js r170 examples**. It is a Mixamo-made character with `mixamorig*` bones and idle, walk and run clips; there is no catch clip. Source and licence are in `public/models/README.md`; you can drop in your own Mixamo export later. The two uniforms are material tints. Two-bone arm IK reaches for the ball, driven by the new `snapshot().armReach` (0 to 1), which is tested. That value ramps up inside a 3 m **Pre-catch zone**, a new glossary term. While the Returner holds the ball, the arms reach fully, so the hands hold it. The over-the-shoulder camera moved back to 3.2 m. The capsules show until the model loads. **Guessed values to check by playing:** the run and walk animation speeds, the tint colours, the camera framing, and how the reach looks.
 
 ## Needs you (cannot be checked by tests)
 

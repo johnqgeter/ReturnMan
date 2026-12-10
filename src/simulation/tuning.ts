@@ -34,6 +34,11 @@ export interface Tuning {
    * when the ball first enters it. Offsets are from the Returner's capsule centre, in metres.
    */
   readonly catchZone: { readonly radius: number; readonly forward: number; readonly up: number };
+  /**
+   * The pre-catch zone: a sphere of this radius (metres) around the Returner's capsule centre.
+   * While the kick is in flight inside it, the arms reach for the ball (see WorldSnapshot.armReach).
+   */
+  readonly preCatchZoneRadius: number;
   /** A Catch Score (0 to 1) at or above this is a clean catch; below it is a Muff. */
   readonly catchScoreThreshold: number;
   /**
@@ -92,6 +97,7 @@ export const DEFAULT_TUNING: Tuning = {
   kickLateralSpreadYards: 10,
   recorderSeconds: 6,
   catchZone: { radius: 0.6, forward: 0.4, up: 0.35 },
+  preCatchZoneRadius: 3,
   catchScoreThreshold: 0.7,
   catchScoreWeights: { relativeSpeed: 0.35, contactAngle: 0.35, approach: 0.3 },
   catchRelativeSpeed: { min: 30, max: 38 },
