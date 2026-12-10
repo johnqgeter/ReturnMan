@@ -1,7 +1,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { yardLineZ } from './field';
 import type { Tuning } from './tuning';
-import type { BodySnapshot, ControlIntent, JukedEvent } from './types';
+import type { MovingBody } from './moving-body';
+import type { ControlIntent, JukedEvent } from './types';
 
 type Rapier = typeof RAPIER;
 
@@ -17,7 +18,7 @@ export interface Returner {
    * Returns the Juke started this step, if any.
    */
   applyIntent(intent: ControlIntent, stepSeconds: number, gravity: number): JukedEvent | null;
-  snapshot(): BodySnapshot;
+  readonly movingBody: MovingBody;
 }
 
 /** The player's capsule character controller: ground detection, slopes and stair stepping. */
@@ -77,13 +78,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       body.setNextKinematicRotation(yawRotation(intent.heading));
       return juked;
     },
-    snapshot() {
-      return {
-        id: 'returner',
-        position: { ...body.translation() },
-        rotation: { ...body.rotation() },
-      };
-    },
+    movingBody: { id: 'returner', body },
   };
 }
 

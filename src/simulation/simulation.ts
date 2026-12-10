@@ -2,12 +2,15 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { BALL_RADIUS, createBall } from './ball';
 import { FIELD, yardLineZ } from './field';
 import { drawKick, launchVelocity, predictLanding } from './kick';
+import { snapshotBody, type MovingBody } from './moving-body';
 import { createRandom } from './random';
+import { createSnapshotRecorder } from './recorder';
 import { createReturner } from './returner';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import type {
   BestReturnStore,
   ControlIntent,
+  RecordedFrame,
   ReturnPhase,
   SimulationEvent,
   TerrainBlock,
@@ -42,6 +45,12 @@ export interface Simulation {
   step(intent: ControlIntent): readonly SimulationEvent[];
   /** Read-only view of the world after the most recent step. */
   snapshot(): WorldSnapshot;
+  /**
+   * The snapshot recorder's buffer: one frame per step for roughly the last
+   * `tuning.recorderSeconds`, oldest first. Reading it never affects the simulation. Frames are
+   * reused as the buffer wraps, so copy anything you need to keep across later steps.
+   */
+  recording(): readonly RecordedFrame[];
 }
 
 let rapierReady: Promise<void> | undefined;
@@ -59,6 +68,11 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   const tee = { x: 0, y: BALL_RADIUS, z: KICK_LINE_Z };
   const ball = createBall(RAPIER, world, tee);
   const random = createRandom(options.seed);
+  // Every moving body, by stable ID. Later bodies (Defenders, ragdoll parts) join this list.
+  const movingBodies: MovingBody[] = [returner.movingBody, ball.movingBody];
+  const recorder = createSnapshotRecorder(
+    Math.max(1, Math.round(tuning.recorderSeconds / STEP_SECONDS)),
+  );
 
   // The kick launches automatically a fixed delay after the Return starts, so the player has a
   // moment to get set. Step counts (not accumulated seconds) keep the timing exact.
@@ -84,16 +98,20 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       world.step();
       ball.afterStep();
       stepCount++;
+      recorder.capture(stepCount, stepCount * STEP_SECONDS, movingBodies);
       return events;
     },
     snapshot() {
       return {
         step: stepCount,
         phase,
-        bodies: [returner.snapshot(), ball.bodySnapshot()],
+        bodies: movingBodies.map(snapshotBody),
         ball: ball.snapshot(),
         landingMarker,
       };
+    },
+    recording() {
+      return recorder.frames();
     },
   };
 }

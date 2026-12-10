@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { BallSnapshot, BallState, BodySnapshot, Vec3 } from './types';
+import type { MovingBody } from './moving-body';
+import type { BallSnapshot, BallState, Vec3 } from './types';
 
 type Rapier = typeof RAPIER;
 
@@ -21,7 +22,7 @@ export interface Ball {
   /** Updates the ball's state after the world has stepped. */
   afterStep(): void;
   snapshot(): BallSnapshot;
-  bodySnapshot(): BodySnapshot;
+  readonly movingBody: MovingBody;
 }
 
 export function createBall(rapier: Rapier, world: RAPIER.World, tee: Vec3): Ball {
@@ -54,8 +55,6 @@ export function createBall(rapier: Rapier, world: RAPIER.World, tee: Vec3): Ball
     snapshot() {
       return { state, position: { ...body.translation() }, velocity: { ...body.linvel() } };
     },
-    bodySnapshot() {
-      return { id: 'ball', position: { ...body.translation() }, rotation: { ...body.rotation() } };
-    },
+    movingBody: { id: 'ball', body },
   };
 }

@@ -41,6 +41,19 @@ export interface BodySnapshot {
   readonly rotation: Quat;
 }
 
+/**
+ * One physics step's capture of every moving body, as held by the snapshot recorder (ADR 0002).
+ * The set of bodies can differ between frames (for example, ragdoll parts appear after a Tackle),
+ * so match bodies across frames by ID, not by index.
+ */
+export interface RecordedFrame {
+  /** The step this frame was captured after (matches WorldSnapshot.step). */
+  readonly step: number;
+  /** Simulation time at capture, in seconds since the simulation was created. */
+  readonly time: number;
+  readonly bodies: readonly BodySnapshot[];
+}
+
 /** on-tee before the kick, in-flight once kicked, landed once it first touches the ground. */
 export type BallState = 'on-tee' | 'in-flight' | 'landed';
 

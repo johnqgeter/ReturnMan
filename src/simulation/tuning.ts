@@ -27,6 +27,8 @@ export interface Tuning {
   readonly kickHangTimeSeconds: Range;
   /** The kick lands up to this many yards either side of the middle of the field. */
   readonly kickLateralSpreadYards: number;
+  /** How much recent history the snapshot recorder keeps, in seconds (ADR 0002). */
+  readonly recorderSeconds: number;
 }
 
 export const DEFAULT_TUNING: Tuning = {
@@ -42,4 +44,5 @@ export const DEFAULT_TUNING: Tuning = {
   kickDistanceYards: { min: 55, max: 70 },
   kickHangTimeSeconds: { min: 3.8, max: 4.6 },
   kickLateralSpreadYards: 10,
+  recorderSeconds: 6,
 };

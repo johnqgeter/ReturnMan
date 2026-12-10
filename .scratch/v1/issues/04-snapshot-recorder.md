@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Every moving body has a stable ID that persists for the life of the Return
-- [ ] Ring buffer captures each moving body's transform once per physics step, covering a configurable ~5 to 8 seconds
-- [ ] Recorder only captures; it never writes to physics state
-- [ ] Simulation exposes read access to the recorded buffer
-- [ ] Tests: buffer contains every moving body by stable ID; buffer length is bounded by the configured duration; the same seed and inputs give identical events whether or not the buffer is read
+- [x] Every moving body has a stable ID that persists for the life of the Return
+- [x] Ring buffer captures each moving body's transform once per physics step, covering a configurable ~5 to 8 seconds
+- [x] Recorder only captures; it never writes to physics state
+- [x] Simulation exposes read access to the recorded buffer
+- [x] Tests: buffer contains every moving body by stable ID; buffer length is bounded by the configured duration; the same seed and inputs give identical events whether or not the buffer is read
