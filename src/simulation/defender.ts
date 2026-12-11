@@ -8,8 +8,7 @@ import type { Vec3 } from './types';
 type Rapier = typeof RAPIER;
 
 const CONTROLLER_OFFSET = 0.02;
-/** The pursuit never leads the Returner by more than this, so a long chase still homes in. */
-const MAX_LEAD_SECONDS = 1.5;
+const DEGREES = Math.PI / 180;
 
 /** What the Defender knows about the Returner when steering: where they are and how they move. */
 export interface PursuitTarget {
@@ -20,7 +19,9 @@ export interface PursuitTarget {
 export interface Defender {
   /**
    * Moves the capsule one step toward where the Returner will be (pursuit), at top speed, unless
-   * it is recovering from a Bump, in which case it stands. Call before the world steps.
+   * it is recovering from a Bump, in which case it stands. Its direction of travel turns toward
+   * that aim point no faster than `tuning.defenderTurnRateDegreesPerSecond`, so a sharp cut makes
+   * it overrun. Call before the world steps.
    */
   pursue(target: PursuitTarget, stepSeconds: number, gravity: number): void;
   /** Stands still for one step (before the kick and after the Return ends). */
@@ -97,7 +98,7 @@ export function createDefender(
       }
       const at = body.translation();
       // Pursuit: aim at where the Returner will be when the Defender can get there.
-      const lead = Math.min(MAX_LEAD_SECONDS, interceptSeconds(target, at, topSpeed));
+      const lead = Math.min(tuning.defenderMaxLeadSeconds, interceptSeconds(target, at, topSpeed));
       const aim = {
         x: target.position.x + target.velocity.x * lead - at.x,
         z: target.position.z + target.velocity.z * lead - at.z,
@@ -107,9 +108,13 @@ export function createDefender(
         move({ x: 0, z: 0 }, stepSeconds, gravity);
         return;
       }
+      // Turn toward the aim point, but no faster than the turn rate allows.
+      const maxTurn = tuning.defenderTurnRateDegreesPerSecond * DEGREES * stepSeconds;
+      const wanted = angleDifference(Math.atan2(aim.x, aim.z), heading);
+      const travel = heading + Math.max(-maxTurn, Math.min(maxTurn, wanted));
       // Never overshoot the aim point within one step.
       const speed = Math.min(topSpeed, length / stepSeconds);
-      move({ x: (aim.x / length) * speed, z: (aim.z / length) * speed }, stepSeconds, gravity);
+      move({ x: Math.sin(travel) * speed, z: Math.cos(travel) * speed }, stepSeconds, gravity);
     },
     stand(stepSeconds, gravity) {
       move({ x: 0, z: 0 }, stepSeconds, gravity);
@@ -155,6 +160,12 @@ function interceptSeconds(target: PursuitTarget, from: Vec3, speed: number): num
   const root = Math.sqrt(discriminant);
   const times = [(-b - root) / (2 * a), (-b + root) / (2 * a)].filter((t) => t > 0);
   return times.length > 0 ? Math.min(...times) : fallback;
+}
+
+/** `a - b` wrapped into [-pi, pi). */
+function angleDifference(a: number, b: number): number {
+  const d = (a - b) % (2 * Math.PI);
+  return d >= Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d;
 }
 
 function yawRotation(yaw: number) {

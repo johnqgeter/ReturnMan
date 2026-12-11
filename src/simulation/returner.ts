@@ -72,7 +72,15 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
     applyIntent(intent, stepSeconds, gravity) {
       const move = Math.max(-1, Math.min(1, intent.move));
       const forwardSpeed = intent.sprint ? tuning.sprintSpeed : tuning.runSpeed;
-      const speed = move >= 0 ? move * forwardSpeed : move * tuning.backpedalSpeed;
+      let speed = move >= 0 ? move * forwardSpeed : move * tuning.backpedalSpeed;
+      const strafe = Math.max(-1, Math.min(1, intent.strafe ?? 0));
+      let strafeSpeed = strafe * tuning.strafeSpeed;
+      // A diagonal is no faster than the faster of its two parts.
+      const cap = Math.max(Math.abs(speed), Math.abs(strafeSpeed));
+      const combined = Math.hypot(speed, strafeSpeed);
+      const scale = combined > cap ? cap / combined : 1;
+      speed *= scale;
+      strafeSpeed *= scale;
       verticalSpeed += gravity * stepSeconds;
       let juked: JukedEvent | null = null;
       const jukeSteps = Math.max(1, Math.round(tuning.jukeSeconds / stepSeconds));
@@ -95,9 +103,9 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       controller.computeColliderMovement(
         collider,
         {
-          x: Math.sin(intent.heading) * speed * stepSeconds + right.x * cut + shoved.x,
+          x: (Math.sin(intent.heading) * speed + right.x * strafeSpeed) * stepSeconds + right.x * cut + shoved.x,
           y: verticalSpeed * stepSeconds,
-          z: Math.cos(intent.heading) * speed * stepSeconds + right.z * cut + shoved.z,
+          z: (Math.cos(intent.heading) * speed + right.z * strafeSpeed) * stepSeconds + right.z * cut + shoved.z,
         },
         undefined,
         CHARACTER_MOVEMENT_GROUPS,

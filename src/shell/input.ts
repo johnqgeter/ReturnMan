@@ -4,6 +4,11 @@ import type { ControlIntent, JukeRequest } from '../simulation';
 const BASE_SENSITIVITY = 0.0025;
 const MAX_PITCH = 0.6;
 const MIN_PITCH = -0.35;
+/**
+ * A second press of A or D within this many milliseconds of the first is a double-tap, which
+ * Jukes that way. Shorter makes accidental Jukes rarer; longer makes them easier to trigger.
+ */
+const DOUBLE_TAP_MS = 250;
 
 export interface InputAdapter {
   /** The control intent for the next simulation step. Consumes any pending Juke request. */
@@ -25,8 +30,9 @@ export interface InputAdapter {
 /**
  * Turns the mouse and W/A/S/D/Shift into a control intent in the Returner's world terms, and
  * owns pointer lock. Clicking `lockTarget` captures the mouse; that click never counts as a
- * next-Return request. A/D request a Juke left/right
- * (never strafing): one request per key press, delivered in the next intent. Esc releases pointer lock
+ * next-Return request. Holding A/D moves sideways (strafe) left/right; double-tapping A or D
+ * (two presses within DOUBLE_TAP_MS) requests a Juke that way, delivered once in the next intent.
+ * A single tap or a hold never Jukes. Esc releases pointer lock
  * (handled by the browser; `onLockChange(false)` lets the shell open settings); Space is
  * deliberately unbound. Enter or a click while the mouse is captured
  * requests the next Return.
@@ -43,6 +49,8 @@ export function createInputAdapter(
   let locked = false;
   // A Juke pressed since the last intent; consumed by the next intent so a held key Jukes once.
   let pendingJuke: JukeRequest = 'none';
+  // The last A/D press, to spot a double-tap; cleared once it has made a Juke.
+  let lastSidePress: { code: string; at: number } | null = null;
   let nextReturnRequested = false;
   let sensitivity = BASE_SENSITIVITY;
 
@@ -56,6 +64,7 @@ export function createInputAdapter(
     if (!locked) {
       held.clear();
       pendingJuke = 'none';
+      lastSidePress = null;
     }
     onLockChange(locked);
   });
@@ -68,8 +77,12 @@ export function createInputAdapter(
     if (!locked) return;
     held.add(e.code);
     if (e.repeat) return;
-    if (e.code === 'KeyA') pendingJuke = 'left';
-    if (e.code === 'KeyD') pendingJuke = 'right';
+    if (e.code === 'KeyA' || e.code === 'KeyD') {
+      const doubleTap = lastSidePress?.code === e.code && e.timeStamp - lastSidePress.at <= DOUBLE_TAP_MS;
+      if (doubleTap) pendingJuke = e.code === 'KeyA' ? 'left' : 'right';
+      // A third quick press starts a new double-tap rather than Juking again.
+      lastSidePress = doubleTap ? null : { code: e.code, at: e.timeStamp };
+    }
     if (e.code === 'Enter' || e.code === 'NumpadEnter') nextReturnRequested = true;
   });
   window.addEventListener('keyup', (e) => held.delete(e.code));
@@ -79,11 +92,14 @@ export function createInputAdapter(
     intent() {
       const forward = held.has('KeyW') ? 1 : 0;
       const back = held.has('KeyS') ? 1 : 0;
+      const right = held.has('KeyD') ? 1 : 0;
+      const left = held.has('KeyA') ? 1 : 0;
       const juke = pendingJuke;
       pendingJuke = 'none';
       return {
         heading,
         move: forward - back,
+        strafe: right - left,
         sprint: held.has('ShiftLeft') || held.has('ShiftRight'),
         juke,
       };

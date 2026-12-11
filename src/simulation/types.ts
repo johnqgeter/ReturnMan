@@ -18,17 +18,20 @@ export type JukeRequest = 'left' | 'right' | 'none';
  * What the player wants the Returner to do for one fixed step, in the Returner's world terms.
  * - heading: desired facing as a yaw in radians; 0 faces downfield (+z), positive turns toward +x.
  * - move: 1 runs forward along the heading, 0 stops, negative backpedals (clamped to [-1, 1]).
+ * - strafe: sideways movement relative to the heading, -1 (the Returner's left) to 1 (right);
+ *   optional, 0 when absent (clamped to [-1, 1]). Sprint does not speed it up.
  * - sprint: unlimited sprint while held and moving forward.
  * - juke: requested Juke this step; ignored while the previous Juke is cooling down.
  */
 export interface ControlIntent {
   readonly heading: number;
   readonly move: number;
+  readonly strafe?: number;
   readonly sprint: boolean;
   readonly juke: JukeRequest;
 }
 
-export const IDLE_INTENT: ControlIntent = { heading: 0, move: 0, sprint: false, juke: 'none' };
+export const IDLE_INTENT: ControlIntent = { heading: 0, move: 0, strafe: 0, sprint: false, juke: 'none' };
 
 export type ReturnPhase = 'waiting-for-kick' | 'ball-in-flight' | 'carrying' | 'ended';
 

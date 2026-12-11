@@ -27,7 +27,8 @@ Domain terms (Return, Returner, Defender, Muff, Tackle, Bump, Big Hit, Catch Sco
 - Mouse: steer and look. Click to start pointer lock.
 - W: run in the direction the camera faces
 - S: slow down or backpedal
-- A / D: Juke left or right, with a cooldown of about 1 second
+- A / D: hold to move sideways left or right
+- Double-tap A / D: Juke left or right, with a cooldown of about 1 second
 - Shift: sprint, unlimited
 - Space: no action in v1 (Dive comes in v2)
 - Esc: settings panel (Landing Marker on/off, mouse sensitivity). This also releases pointer lock.

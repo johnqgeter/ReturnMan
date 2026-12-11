@@ -9,6 +9,11 @@ export interface Tuning {
   readonly runSpeed: number;
   readonly sprintSpeed: number;
   readonly backpedalSpeed: number;
+  /**
+   * Top sideways (strafe) speed, in m/s; sprint does not boost it. Combined with forward or
+   * backpedal movement, the overall speed never exceeds the faster of the two parts.
+   */
+  readonly strafeSpeed: number;
   /** Sideways distance a Juke covers, in metres. */
   readonly jukeDistance: number;
   /** Time over which a Juke's sideways cut is applied, in seconds. */
@@ -61,9 +66,22 @@ export interface Tuning {
   readonly catchMaxContactAngleDegrees: number;
   /**
    * How much slower the Defender's top speed is than the Returner's sprint, in m/s: a sprinting
-   * Returner with a head start pulls away, anything slower gets run down.
+   * Returner with a head start pulls away, anything slower gets run down. Lower it to make the
+   * Defender harder (faster); raise it to make him easier.
    */
   readonly defenderSpeedBelowSprint: number;
+  /**
+   * How fast the Defender's direction of travel (and facing) can turn, in degrees per second.
+   * Lower, a Juke or sharp cut makes him overrun and swing wide; raise it to make the Defender
+   * harder (he follows cuts more tightly).
+   */
+  readonly defenderTurnRateDegreesPerSecond: number;
+  /**
+   * The furthest ahead the Defender's pursuit leads the Returner, in seconds: he aims at where the
+   * Returner will be in at most this long if they keep their velocity. Raise it to make the
+   * Defender harder (he cuts off the Returner's line); 0 chases where the Returner is now.
+   */
+  readonly defenderMaxLeadSeconds: number;
   /**
    * The Tackle threshold. Contact strength is the closing speed of the Defender and the Returner
    * along the line between their capsule centres when the capsules first touch, in m/s (the
@@ -98,6 +116,7 @@ export const DEFAULT_TUNING: Tuning = {
   runSpeed: 6.5,
   sprintSpeed: 9.5,
   backpedalSpeed: 3,
+  strafeSpeed: 5,
   jukeDistance: 1.8,
   jukeSeconds: 0.2,
   jukeCooldownSeconds: 1,
@@ -114,7 +133,9 @@ export const DEFAULT_TUNING: Tuning = {
   catchScoreWeights: { relativeSpeed: 0.35, contactAngle: 0.35, approach: 0.3 },
   catchRelativeSpeed: { min: 30, max: 38 },
   catchMaxContactAngleDegrees: 90,
-  defenderSpeedBelowSprint: 1,
+  defenderSpeedBelowSprint: 2,
+  defenderTurnRateDegreesPerSecond: 240,
+  defenderMaxLeadSeconds: 0.75,
   tackleThreshold: 4,
   bumpPushDistance: 0.6,
   bumpPushSeconds: 0.15,
