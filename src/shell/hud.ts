@@ -4,6 +4,7 @@ import type { ReturnEndReason, WorldSnapshot } from '../simulation';
 const END_REASON_LABELS: Record<ReturnEndReason, string> = {
   muff: 'Muff',
   'out-of-bounds': 'Out of bounds',
+  safety: 'Safety',
   touchdown: 'Touchdown!',
   tackle: 'Tackled',
 };

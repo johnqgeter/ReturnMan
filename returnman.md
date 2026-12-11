@@ -17,6 +17,7 @@ Domain terms (Return, Returner, Defender, Muff, Tackle, Bump, Big Hit, Catch Sco
 - **What ends a Return:**
   - Tackle: ends at that spot. Both the Returner and the Defender go limp.
   - Out of bounds: ends at the spot where the Returner crosses the sideline.
+  - Safety: going out of bounds from inside the Returner's own end zone (over the end line or a sideline) ends the Return, with Return Yards measured to where they went out.
   - Touchdown: Return Yards are measured to the goal line.
   - Muff: the Return scores zero.
 - **Contact:** Defender contact below the Tackle threshold is a Bump. It pushes the Returner but does not end the Return.

@@ -307,7 +307,10 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         const after = returner.position();
         const crossing = sidelineCrossing(returnerBefore, after);
         const touchdown = goalLineCrossing(returnerBefore, after);
-        if (crossing) endReturn('out-of-bounds', crossing, events);
+        const safety = endLineCrossing(returnerBefore, after);
+        // Out of bounds from inside the own end zone (goal line included) is a safety too.
+        if (crossing) endReturn(crossing.z <= FIELD.ownGoalLineZ ? 'safety' : 'out-of-bounds', crossing, events);
+        else if (safety) endReturn('safety', safety, events);
         else if (touchdown) endReturn('touchdown', touchdown, events);
       }
       if (phase === 'ball-in-flight' || phase === 'carrying') {
@@ -382,6 +385,20 @@ function goalLineCrossing(before: Vec3, after: Vec3): Vec3 | null {
   if (after.z < goal) return null;
   const t = before.z >= goal ? 0 : (goal - before.z) / (after.z - before.z);
   return { x: before.x + t * (after.x - before.x), y: 0, z: goal };
+}
+
+const OWN_END_LINE_Z = FIELD.ownGoalLineZ - FIELD.endZoneDepth;
+
+/**
+ * Where the Returner ran out the back of their own end zone this step, if they did: the point on
+ * the own end line where their capsule centre crossed it (y = 0), interpolated across the step.
+ * That is a safety (as is going out a sideline inside the own end zone); Return Yards are measured
+ * to the crossing spot, so they are negative.
+ */
+function endLineCrossing(before: Vec3, after: Vec3): Vec3 | null {
+  if (after.z > OWN_END_LINE_Z) return null;
+  const t = before.z <= OWN_END_LINE_Z ? 0 : (OWN_END_LINE_Z - before.z) / (after.z - before.z);
+  return { x: before.x + t * (after.x - before.x), y: 0, z: OWN_END_LINE_Z };
 }
 
 function createGround(world: RAPIER.World, terrain: readonly TerrainBlock[]) {

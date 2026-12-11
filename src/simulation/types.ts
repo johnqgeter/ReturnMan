@@ -121,7 +121,7 @@ export interface WorldSnapshot {
  * - 'tackle': a Defender's contact with the ball carrier was strong enough to be a Tackle; the end
  *   spot is the Tackle spot (see TackleEvent).
  */
-export type ReturnEndReason = 'muff' | 'out-of-bounds' | 'touchdown' | 'tackle';
+export type ReturnEndReason = 'muff' | 'out-of-bounds' | 'safety' | 'touchdown' | 'tackle';
 
 export interface ReturnResult {
   readonly reason: ReturnEndReason;

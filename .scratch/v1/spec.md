@@ -78,6 +78,7 @@ A single-page browser game in which each Return plays out in a physically simula
 ### Ending the Return and scoring
 
 46. As a player, I want running out of bounds to end the Return at the spot I crossed the sideline, so that the sidelines matter.
+46a. As a player, I want going out of bounds from inside my own end zone (over the end line or a sideline) to end the Return as a Safety, with Return Yards measured to where I went out, so that retreating has a cost. (Added after playtesting.)
 47. As a player, I want reaching the opponent's goal line to end the Return as a touchdown, with Return Yards measured to the goal line, so that a perfect run is recognized.
 48. As a player, I want Return Yards to be measured from where I caught the ball to where the Return ended, so that the score reflects the run.
 49. As a player, I want Return Yards shown as a whole number, so that the score is easy to read.

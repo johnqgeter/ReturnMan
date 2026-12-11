@@ -51,7 +51,7 @@ npm run dev          # open http://localhost:5173 and click to start
 
 ## Open questions for you
 
-- **Safety or end line:** running out the back of your own end zone does not end the Return; only the sidelines are out of bounds. Should the end line count as out of bounds, with negative Return Yards?
+- ~~Safety or end line~~ **Resolved (playtest):** going out of bounds from inside your own end zone, over the end line or a sideline, is now a Safety. It ends the Return, with Return Yards measured to where you went out.
 - **Characters pass through each other:** the capsules don't physically block each other. Contact is detected from overlap, so during the Defender's 0.6 s recovery after a Bump you can run straight through them. Is that acceptable for v1?
 - **Catching may be too easy:** standing still and facing an ordinary kick is a clean catch. Muffs come only from a fast ball, a bad angle, running away, or letting the ball land. You may want to raise `catchScoreThreshold` (0.7) after playing.
 - **Shoulders and hips have no joint limits:** this Rapier build offers no limits for ball joints. Elbows, knees and ankles are limited; angular damping keeps the other limbs from flailing. Watch the arms during Tackles.

@@ -38,6 +38,10 @@ _Avoid_: Ghost, target, landing preview
 A loose ball recovered by a Defender. The Return scores zero.
 _Avoid_: Fumble, recovery, takeaway
 
+**Safety**:
+The Returner carrying the ball out of bounds from inside their own end zone, over the end line or a sideline. It ends the Return, with Return Yards measured to where they went out.
+_Avoid_: Out the back, end-line out of bounds
+
 **Return Yards**:
 The score of a Return: the distance in yards from where the Returner caught the ball to where the Return ended.
 _Avoid_: Score (when the unit matters), distance, yards gained

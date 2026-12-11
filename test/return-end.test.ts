@@ -79,6 +79,28 @@ describe('Touchdown', () => {
   });
 });
 
+describe('Safety', () => {
+  // Kicks deep into the Returner's own end zone (5 yards deep), so the end line is close behind.
+  const intoTheEndZone: Partial<Tuning> = { kickDistanceYards: { min: 70, max: 70 } };
+
+  it('running out the back of the own end zone ends the Return as a safety at the end line', async () => {
+    for (const seed of [1, 2, 3]) {
+      const { sim, catchSpot } = await caughtCleanly(seed, intoTheEndZone);
+      const endLineZ = FIELD.ownGoalLineZ - FIELD.endZoneDepth;
+
+      const events = runUntil(sim, runToward({ x: catchSpot.x, z: endLineZ - 5 }), returnEnded);
+
+      expect(events.map((e) => e.type)).toEqual(['return-ended']);
+      const result = sim.snapshot().result!;
+      expect(result.reason).toBe('safety');
+      expect(result.endSpot).toEqual({ x: expect.closeTo(catchSpot.x, 1), y: 0, z: endLineZ });
+      // Measured from the catch spot back to the end line: negative.
+      expect(result.returnYards).toBe(Math.round((endLineZ - catchSpot.z) / YARD));
+      expect(result.returnYards).toBeLessThan(0);
+    }
+  });
+});
+
 describe('Return Yards behind the catch spot', () => {
   // Kicks deep into the Returner's own end zone (5 yards deep); there are no touchbacks.
   const intoTheEndZone: Partial<Tuning> = { kickDistanceYards: { min: 70, max: 70 } };
@@ -90,14 +112,29 @@ describe('Return Yards behind the catch spot', () => {
     expect(catchSpot.z).toBeLessThan(FIELD.ownGoalLineZ);
   });
 
-  it('going out of bounds behind the catch spot scores negative Return Yards', async () => {
+  it('going out a sideline inside the own end zone is a safety, scoring negative Return Yards', async () => {
     for (const seed of [1, 2, 3]) {
       const { sim, catchSpot } = await caughtCleanly(seed, intoTheEndZone);
-      const { target } = throughTheSidelineAt(catchSpot, -3);
+      const { crossing, target } = throughTheSidelineAt(catchSpot, -3);
+      expect(crossing.z).toBeLessThan(FIELD.ownGoalLineZ);
 
       runUntil(sim, runToward(target), returnEnded);
 
-      expect(sim.snapshot().result).toMatchObject({ reason: 'out-of-bounds', returnYards: -3 });
+      expect(sim.snapshot().result).toMatchObject({ reason: 'safety', returnYards: -3 });
+      expect(sim.snapshot().result!.endSpot!.x).toBeCloseTo(SIDELINE_X, 5);
+    }
+  });
+
+  it('going out a sideline behind the catch spot but in the field of play is plain out of bounds', async () => {
+    for (const seed of [1, 2, 3]) {
+      // A short kick, caught on the field of play (around the 15), then out of bounds 2 yards back.
+      const { sim, catchSpot } = await caughtCleanly(seed, { kickDistanceYards: { min: 50, max: 50 } });
+      expect(catchSpot.z).toBeGreaterThan(FIELD.ownGoalLineZ + 2 * YARD);
+      const { target } = throughTheSidelineAt(catchSpot, -2);
+
+      runUntil(sim, runToward(target), returnEnded);
+
+      expect(sim.snapshot().result).toMatchObject({ reason: 'out-of-bounds', returnYards: -2 });
     }
   });
 });
