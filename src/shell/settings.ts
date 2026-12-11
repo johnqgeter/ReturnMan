@@ -1,5 +1,6 @@
 /**
- * Player settings (presentation and input only; the simulation never sees them), their
+ * Player settings (mostly presentation and input; `defender` is a testing aid that rebuilds the
+ * simulation with or without the Defender), their
  * local-storage persistence, and the settings panel shown while the mouse is released.
  */
 export interface Settings {
@@ -7,9 +8,11 @@ export interface Settings {
   landingMarker: boolean;
   /** Multiplier on the input adapter's base mouse sensitivity. */
   mouseSensitivity: number;
+  /** Include the Defender. Off is a testing aid for trying out movement with nobody chasing. */
+  defender: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { landingMarker: true, mouseSensitivity: 1 };
+export const DEFAULT_SETTINGS: Settings = { landingMarker: true, mouseSensitivity: 1, defender: true };
 export const MIN_SENSITIVITY = 0.25;
 export const MAX_SENSITIVITY = 3;
 
@@ -36,6 +39,7 @@ export function loadSettings(): Settings {
       typeof saved.mouseSensitivity === 'number' && Number.isFinite(saved.mouseSensitivity)
         ? clampSensitivity(saved.mouseSensitivity)
         : DEFAULT_SETTINGS.mouseSensitivity,
+    defender: typeof saved.defender === 'boolean' ? saved.defender : DEFAULT_SETTINGS.defender,
   };
 }
 
@@ -102,6 +106,14 @@ export function createSettingsPanel(
   });
   sensRow.append('Mouse sensitivity ', sens, sensValue);
 
-  panel.append(title, markerRow, sensRow);
+  const defenderRow = document.createElement('label');
+  defenderRow.className = 'settings-row';
+  const defender = document.createElement('input');
+  defender.type = 'checkbox';
+  defender.checked = settings.defender;
+  defender.addEventListener('change', () => update({ defender: defender.checked }));
+  defenderRow.append(defender, ' Defender (untick to test movement alone; restarts the Return)');
+
+  panel.append(title, markerRow, sensRow, defenderRow);
   return { element: panel };
 }

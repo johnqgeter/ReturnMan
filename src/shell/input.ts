@@ -1,7 +1,7 @@
 import type { ControlIntent, JukeRequest } from '../simulation';
 
 /** Radians of heading change per pixel of mouse movement at a sensitivity multiplier of 1. */
-const BASE_SENSITIVITY = 0.0025;
+const BASE_SENSITIVITY = 0.0030;
 const MAX_PITCH = 0.6;
 const MIN_PITCH = -0.35;
 /**
@@ -9,6 +9,30 @@ const MIN_PITCH = -0.35;
  * Jukes that way. Shorter makes accidental Jukes rarer; longer makes them easier to trigger.
  */
 const DOUBLE_TAP_MS = 250;
+/**
+ * A single mousemove reporting more than this many pixels is a known browser glitch (Chrome on
+ * Windows can emit one huge spike, often right after pointer lock starts), not a real flick, so
+ * it is ignored rather than snapping the camera around.
+ */
+const MAX_MOVEMENT_PX = 400;
+
+/**
+ * Requests pointer lock with raw, unaccelerated mouse input where the browser supports it.
+ * Without it, Chrome on Windows derives movement from the hidden cursor's position, which can
+ * stall ("stuck look") when that cursor reaches a screen edge, and applies OS acceleration.
+ * Browsers that don't support raw input reject the option, so fall back to a plain lock.
+ */
+function requestRawPointerLock(target: HTMLElement): Promise<void> {
+  const plain = () => Promise.resolve(target.requestPointerLock());
+  try {
+    return Promise.resolve(target.requestPointerLock({ unadjustedMovement: true })).catch(
+      (error: unknown) =>
+        error instanceof DOMException && error.name === 'NotSupportedError' ? plain() : Promise.reject(error),
+    );
+  } catch {
+    return plain();
+  }
+}
 
 export interface InputAdapter {
   /** The control intent for the next simulation step. Consumes any pending Juke request. */
@@ -56,7 +80,7 @@ export function createInputAdapter(
 
   lockTarget.addEventListener('click', () => {
     // Browsers refuse a re-lock shortly after Esc; the player just clicks again.
-    if (!locked) Promise.resolve(lockTarget.requestPointerLock()).catch(() => {});
+    if (!locked) requestRawPointerLock(lockTarget).catch(() => {});
     else nextReturnRequested = true;
   });
   document.addEventListener('pointerlockchange', () => {
@@ -70,6 +94,7 @@ export function createInputAdapter(
   });
   document.addEventListener('mousemove', (e) => {
     if (!locked) return;
+    if (Math.abs(e.movementX) > MAX_MOVEMENT_PX || Math.abs(e.movementY) > MAX_MOVEMENT_PX) return;
     heading -= e.movementX * sensitivity;
     pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, pitch + e.movementY * sensitivity));
   });

@@ -15,14 +15,17 @@ async function boot() {
   const overlayPrompt = document.getElementById('overlay-prompt');
   if (!overlay || !overlayPrompt) throw new Error('missing #overlay');
 
-  const simulation = await createSimulation({
-    seed: Math.floor(Math.random() * 2 ** 31),
-    storage: createLocalStorageBestReturnStore(),
-  });
+  let settings = loadSettings();
+  const newSimulation = () =>
+    createSimulation({
+      seed: Math.floor(Math.random() * 2 ** 31),
+      storage: createLocalStorageBestReturnStore(),
+      defender: settings.defender,
+    });
+  let simulation = await newSimulation();
   const renderer = createRenderer(document.body);
   const cameraRig = createCameraRig();
   const hud = createHud(document.body);
-  let settings = loadSettings();
   // Losing pointer lock (Esc, or the browser releasing it) after play has begun opens settings.
   // Clicking outside the panel re-locks; clicks inside it stay in the panel.
   let hasPlayed = false;
@@ -36,8 +39,18 @@ async function boot() {
   });
   input.setSensitivity(settings.mouseSensitivity);
   const settingsPanel = createSettingsPanel(settings, (next) => {
+    const defenderChanged = next.defender !== settings.defender;
     settings = next;
     input.setSensitivity(settings.mouseSensitivity);
+    // Toggling the Defender rebuilds the simulation with a fresh Return (testing aid).
+    if (defenderChanged) {
+      void newSimulation().then((rebuilt) => {
+        simulation = rebuilt;
+        current = simulation.snapshot();
+        previous = current;
+        accumulator = 0;
+      });
+    }
   });
 
   let previous: WorldSnapshot = simulation.snapshot();
