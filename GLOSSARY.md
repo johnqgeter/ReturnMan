@@ -1,6 +1,6 @@
 # ReturnMan
 
-A first-person browser game about returning a football kickoff as far as possible before being brought down.
+A browser game about returning a football kickoff as far as possible before being brought down.
 
 ## Players
 
@@ -9,8 +9,28 @@ The single player-controlled character who catches the kick and carries the ball
 _Avoid_: Player (ambiguous with the human), runner, ball carrier
 
 **Defender**:
-A computer-controlled member of the kicking team who pursues the Returner and tries to Tackle them.
+A computer-controlled member of the Kicking Team who covers the kick and tries to Tackle the Returner.
 _Avoid_: Enemy, tackler, opponent
+
+**Blocker**:
+A computer-controlled member of the Return Team who blocks Defenders to open room for the Returner. Blockers never go for the ball.
+_Avoid_: Teammate, lineman, ally
+
+**Kicking Team**:
+The side that kicks off: the Defenders.
+_Avoid_: Coverage team, defense
+
+**Return Team**:
+The side that receives the kick: the Returner and the Blockers.
+_Avoid_: Receiving team, offense
+
+**Team Profile**:
+The set of Ratings and tendencies a team's players are drawn from, so that different teams can play differently.
+_Avoid_: Team stats, difficulty
+
+**Rating**:
+One of a player's strengths drawn from their Team Profile, such as speed or blocking strength.
+_Avoid_: Stat, attribute, level
 
 ## Play
 
@@ -34,16 +54,28 @@ _Avoid_: Reach zone, catch radius
 A ghost marker on the field showing where the kick will come down. On by default; the player can turn it off.
 _Avoid_: Ghost, target, landing preview
 
+**Loose Ball**:
+A kick that has been Muffed and is still live, for a short time, for the Returner or a Defender to recover.
+_Avoid_: Fumble, live ball
+
+**Recovery**:
+Gaining possession of a Loose Ball.
+_Avoid_: Pickup, scoop
+
 **Turnover**:
-A loose ball recovered by a Defender. The Return scores zero.
-_Avoid_: Fumble, recovery, takeaway
+A Loose Ball recovered by a Defender. The Return scores zero.
+_Avoid_: Fumble, takeaway
+
+**Possession Spot**:
+Where the Returner first gained possession of the ball, by a clean catch or a Recovery. Return Yards are measured from it.
+_Avoid_: Catch spot (when a Recovery is possible), start spot
 
 **Safety**:
 The Returner carrying the ball out of bounds from inside their own end zone, over the end line or a sideline. It ends the Return, with Return Yards measured to where they went out.
 _Avoid_: Out the back, end-line out of bounds
 
 **Return Yards**:
-The score of a Return: the distance in yards from where the Returner caught the ball to where the Return ended.
+The score of a Return: the distance in yards from the Possession Spot to where the Return ended.
 _Avoid_: Score (when the unit matters), distance, yards gained
 
 ## Contact
@@ -55,6 +87,26 @@ _Avoid_: Glancing hit, nudge
 **Tackle**:
 Defender contact strong enough to end the Return. Both the Returner and the Defender go limp.
 _Avoid_: Hit, takedown
+
+**Lane**:
+The strip of field a Defender is assigned to run down in coverage, keeping the Kicking Team spread out before it converges on the ball.
+_Avoid_: Gap, assignment, zone
+
+**Block**:
+A Blocker locked together with a Defender. It ends in a Hold, a Shed, or a Pancake.
+_Avoid_: Engagement, matchup
+
+**Hold**:
+A Block in which neither player falls and the Defender is kept out of the chase.
+_Avoid_: Stalemate, lock
+
+**Shed**:
+A Defender breaking free of a Block and resuming the chase.
+_Avoid_: Escape, beat the block
+
+**Pancake**:
+A Block in which the Defender is knocked flat and out of the Return.
+_Avoid_: Knockdown, flatten
 
 **Big Hit**:
 A Tackle forceful enough to earn an automatic replay. Every Big Hit is a Tackle; not every Tackle is a Big Hit.
