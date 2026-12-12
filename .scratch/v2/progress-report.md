@@ -1,6 +1,8 @@
 # ReturnMan v2: orchestration report
 
-Updated after every ticket. Branch: `v2` (from `dev`; local commits only, nothing pushed).
+**All 8 v2 tickets are built and committed** on the local branch `v2` (from `dev`), one commit per ticket. Nothing is pushed. There are 118 tests and 4 performance tests, all passing, and the type check and build pass. A full 11-on-11 Return averages **0.27 ms per simulation step**, against the 4 ms budget.
+
+**Nobody has played v2 in a browser yet.** Start with "Needs you" below. To play: `npm run dev`, open http://localhost:5173, and click to start. F3 shows performance; Esc opens settings, including the Defenders and Blockers checkboxes.
 
 ## Status
 
@@ -12,8 +14,8 @@ Updated after every ticket. Branch: `v2` (from `dev`; local commits only, nothin
 | 04 | Big Hit and replay | Done | 7b2ddfc | 87 |
 | 05 | Loose Ball and Recovery | Done | 7045054 | 96 |
 | 06 | Kicking Team roster and Lanes | Done | 887a4f7 | 104 |
-| 07 | Blockers: formation, drop-back, assignment, Hold | Done | (see git log) | 114 |
-| 08 | Block outcomes: Hold, Shed, Pancake | Not started | | |
+| 07 | Blockers: formation, drop-back, assignment, Hold | Done | 34e58cb | 114 |
+| 08 | Block outcomes: Hold, Shed, Pancake | Done | 7729b4e | 118 + 4 perf |
 
 Dependencies:
 - 01 and 02 start immediately, in parallel.
@@ -39,12 +41,15 @@ Spec: `.scratch/v2/spec.md`. ADRs 0004 (classic kickoff) and 0005 (contact by to
 
 - **07**: `blocker-1..10` stand in a front row of 6 on the 45 and a back row of 4 on the 30, 8 yd apart. Their Ratings come from `returnTeamProfile` on their own random stream, so a seed's kick and Defenders are unchanged. Defenders and Blockers now share the capsule and controller code in `character.ts`. **Behaviour:** on the kick, Blockers drop straight back 15 yd. Each step, free Blockers are paired with Defenders within 12 yd, closest pair first, with no double-teams; a Block starts on touch. **Hold:** a held Defender stands still and makes no contact for 2.5 s, then resumes the chase while his Blocker picks a new target. The snapshot lists active `blocks`, and a `block` event fires when one starts. **Blockers are on by default**, so many older tests now pass `blockerCount: 0`. **Perf, 11 on 11:** 0.223 ms average and 1.78 ms worst per step. All 5 measured Returns ended in a Tackle, with 7–11 Blocks each.
 
+- **08**: Each Block is decided by one roll from its own seeded random stream. With `edge` = (Defender strength / Blocker strength)², the Shed odds are 0.25 × edge, the Pancake odds are 0.05 / edge, and anything else is a Hold, about 70% at equal strength. **Shed:** a 0.6 s struggle, then he's back in the chase. **Pancake:** the Defender goes limp at once and is out of the Return: no pursuit, contact or Recovery, and no replay. Events: `block {outcome}`, `shed` and `pancake`. **Measured:** over 40 seeded Returns (329 Blocks), the split was 71% Hold, 25% Shed and 4% Pancake, within 3 standard deviations of the odds. A separate test confirms strength Ratings shift the odds. **Perf:** 11 on 11 averages 0.27 ms per step. The Pancake stress case (80% Pancake odds, up to 10 limp bodies) averages 0.8 ms, but single steps spike to 5–10 ms, probably Rapier settling a pile of limp bodies. That's acceptable at the real 5% odds, so no cap was added. **Note:** these odds tests add about 15 s to `npm test`, which now takes about 20 s.
+
 ## Needs you (cannot be checked by tests)
 
 - Big Hit replay: the orbit radius and speed, the slow-motion window, the hand-back to normal play, and whether 12 m/s makes Big Hits rare enough.
 - Loose Ball cues: whether they read well, and whether 3 s and 0.5 m feel fair.
 - 11 Defenders: whether the Lanes, then the convergence on the ball, look like a real kickoff, and whether they're too hard to beat without Blockers (ticket 07).
 - Blockers: the uniform colour, the formation, the drop-back, how Holds look, and the new "Blockers" checkbox.
+- Shed and Pancake: whether 70 / 25 / 5 feels right, and how Pancakes look.
 - Press F3 in the game and check that the performance overlay shows and updates.
 
 ## Open issues and decisions made along the way
@@ -54,6 +59,7 @@ Spec: `.scratch/v2/spec.md`. ADRs 0004 (classic kickoff) and 0005 (contact by to
 - **A Returner held up against his own Blocker slides around him after about 0.5 s.** That may feel slippery or fine; judge it by playing.
 - **Blockers with nobody in range walk back to their set spot** instead of leading the Returner upfield.
 - **Defenders who reach the landing spot early all aim at the same point and pile up.** Consider spreading their targets.
-- **A falling tackler's limp body passes through his standing teammates,** because limp bodies don't collide with standing capsules.
+- **Limp bodies (a falling tackler, a Pancaked Defender) pass through standing players,** because limp bodies don't collide with player capsules (ADR 0003 collision groups). This is more visible now that Pancakes exist.
+- **No test covers a Pancaked Defender ignoring a Loose Ball;** the rule is only in the code.
 - **When several Bumps land on one step, only the last shove counts.**
-- **At default tuning the Defender rarely reaches a Loose Ball in time.** This changes with 11 Defenders (ticket 06).
+- **With 11 Defenders, check whether Loose Balls are now too often Turnovers.** With one Defender he rarely got there in time.
