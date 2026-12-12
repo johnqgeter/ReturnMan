@@ -252,17 +252,17 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     }
   }
 
-  // The Blocks in progress, and every Defender Blocked so far this Return: each is Blocked at most
-  // once, so a Defender whose Block has ended stays in the chase.
+  // The Blocks in progress. A Defender whose Block has ended can be Blocked again by anyone free.
   const blocks: { blocker: Blocker; defender: Defender; outcome: BlockOutcome; stepsLeft: number }[] = [];
-  const blockedThisReturn = new Set<Defender>();
+  // The first step each Blocker whose Block has ended (Shed or Hold) can Block again.
+  const recoveredAt = new Map<Blocker, number>();
   const held = (defender: Defender) => blocks.some((b) => b.defender === defender);
-  const blocking = (blocker: Blocker) => blocks.some((b) => b.blocker === blocker);
-  const blockable = (defender: Defender) => !blockedThisReturn.has(defender) && !down(defender);
+  const blocking = (blocker: Blocker) => (recoveredAt.get(blocker) ?? 0) > stepCount || blocks.some((b) => b.blocker === blocker);
+  const blockable = (defender: Defender) => !held(defender) && !down(defender);
 
   /**
-   * Who each free Blocker goes after this step: pairing free Blockers with Defenders nobody has
-   * Blocked, within `tuning.blockerEngageYards`, closest pair first, so each Blocker takes the
+   * Who each free Blocker goes after this step: pairing free Blockers with Defenders nobody is
+   * Blocking, within `tuning.blockerEngageYards`, closest pair first, so each Blocker takes the
    * nearest Defender left and no Defender is taken twice. A Blocker with nobody in range sets up.
    */
   function assignments(): Map<Blocker, Defender> {
@@ -302,24 +302,25 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   }
 
   /**
-   * Ends the Blocks that have run their time (a Shed Defender breaks free), then starts a Block for
-   * each free Blocker touching a Defender nobody has Blocked.
+   * Ends the Blocks that have run their time (a Shed Defender breaks free; either way the Blocker
+   * starts his recovery), then starts a Block for each free Blocker touching a Defender nobody is Blocking.
    */
   function resolveBlocks(events: SimulationEvent[]) {
     for (let i = blocks.length - 1; i >= 0; i--) {
       const block = blocks[i]!;
       if (--block.stepsLeft > 0) continue;
       blocks.splice(i, 1);
-      if (block.outcome === 'shed') {
-        events.push({ type: 'shed', blocker: block.blocker.movingBody.id, defender: block.defender.movingBody.id });
-      }
+      const shed = block.outcome === 'shed';
+      if (shed) events.push({ type: 'shed', blocker: block.blocker.movingBody.id, defender: block.defender.movingBody.id });
+      // Without it he would lock straight back onto the Defender still touching him.
+      const recovery = shed ? tuning.blockerShedRecoverySeconds : tuning.blockerHoldRecoverySeconds;
+      recoveredAt.set(block.blocker, stepCount + Math.round(recovery / STEP_SECONDS));
     }
     for (const blocker of blockers) {
       if (blocking(blocker)) continue;
       const defender = defenders.find((d) => blockable(d) && touchingEachOther(blocker.position(), d.position()));
       if (!defender) continue;
       const outcome = contest(blocker, defender);
-      blockedThisReturn.add(defender);
       events.push({ type: 'block', blocker: blocker.movingBody.id, defender: defender.movingBody.id, outcome });
       if (outcome === 'pancake') {
         pancake(blocker, defender);
@@ -434,7 +435,8 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         else defender.stand(STEP_SECONDS, GRAVITY);
       }
       // The Blockers drop back once the ball is kicked and go after Defenders as they come near;
-      // a Blocker in a Block stands locked with his Defender, and once the Return ends they all stand.
+      // a Blocker in a Block stands locked with his Defender and stands on while he recovers from it,
+      // and once the Return ends they all stand.
       const assigned = live() ? assignments() : null;
       for (const blocker of blockers) {
         if (!assigned || blocking(blocker)) blocker.stand(STEP_SECONDS, GRAVITY);
@@ -534,7 +536,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       result = null;
       touching.clear();
       blocks.length = 0;
-      blockedThisReturn.clear();
+      recoveredAt.clear();
     },
     recording() {
       return recorder.frames();

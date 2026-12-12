@@ -111,9 +111,7 @@ describe('Blocker assignment', () => {
         expect(new Set(blocks.map((b) => b.blocker)).size).toBe(blocks.length);
         expect(new Set(blocks.map((b) => b.defender)).size).toBe(blocks.length);
       }
-      const blocked = blocksIn(events).map((b) => b.defender);
-      expect(blocked.length).toBeGreaterThan(3);
-      expect(new Set(blocked).size).toBe(blocked.length);
+      expect(blocksIn(events).length).toBeGreaterThan(3);
     }
   });
 });
@@ -162,6 +160,38 @@ describe('Shed', () => {
 
     const after = runUntil(sim, control, (s) => s.phase === 'ended', 20);
     expect(after.some((e) => e.type === 'tackle')).toBe(true);
+  });
+});
+
+describe('Re-blocking', () => {
+  it('a Defender who Sheds the front-row Blocker is picked up by the back-row Blocker', async () => {
+    // One Blocker in each row, both in the middle of the field; every Block a Shed.
+    const sim = await newSimulation(1, { kickingTeamSize: 1, blockerCount: 2, blockerFrontRowSize: 1, blockShedOdds: 1, blockPancakeOdds: 0 });
+
+    const events = runUntil(sim, catchThenStand(), (_s, e) => blocksIn(e).length >= 2);
+
+    expect(blocksIn(events).map(({ blocker, defender }) => [blocker, defender])).toEqual([
+      ['blocker-1', 'defender-1'],
+      ['blocker-2', 'defender-1'],
+    ]);
+  });
+
+  it('a Shed Blocker cannot Block anyone for the recovery, then can again', async () => {
+    // A slow Defender, so his Blocker can catch him again once recovered.
+    const slow = { speed: { mean: 0.5, spread: 0 }, strength: { mean: 1, spread: 0 } };
+    const sim = await newSimulation(1, { kickingTeamSize: 1, blockerCount: 1, blockShedOdds: 1, blockPancakeOdds: 0, kickingTeamProfile: slow });
+    const control = catchThenStand();
+    // Each Block and Shed with the step it came on, up to his second Block.
+    const timeline: { type: string; step: number }[] = [];
+    while (timeline.filter((e) => e.type === 'block').length < 2 && sim.snapshot().phase !== 'ended') {
+      for (const { type } of sim.step(control(sim.snapshot()))) {
+        if (type === 'block' || type === 'shed') timeline.push({ type, step: sim.snapshot().step });
+      }
+    }
+
+    expect(timeline.map((e) => e.type)).toEqual(['block', 'shed', 'block']);
+    // The ticket's 1.5 s recovery.
+    expect(timeline[2]!.step - timeline[1]!.step).toBeGreaterThanOrEqual(1.5 / STEP_SECONDS);
   });
 });
 

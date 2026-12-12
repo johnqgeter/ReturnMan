@@ -205,6 +205,18 @@ export interface Tuning {
   /** How long a Shed Defender struggles in the Block before he breaks free, in seconds. Raise it to slow Sheds down. */
   readonly blockShedSeconds: number;
   /**
+   * How long a Shed Blocker stands before he can Block anyone again, in seconds; then he picks a
+   * new target. Kept in early as room for a stumble-and-recover animation to fill later. Raise it
+   * to keep Shed Blockers out of the play longer.
+   */
+  readonly blockerShedRecoverySeconds: number;
+  /**
+   * How long a Blocker stands after a Hold ends before he can Block anyone again, in seconds, so he
+   * lets his Defender go rather than locking straight back on. Also room for a disengage animation.
+   * Raise it to give released Defenders more of a head start.
+   */
+  readonly blockerHoldRecoverySeconds: number;
+  /**
    * How hard a Pancake hits the Defender, in m/s along the Block (from Blocker to Defender): his
    * ragdoll is pushed and toppled as by a Tackle this strong. Raise it to throw him further.
    */
@@ -265,6 +277,8 @@ export const DEFAULT_TUNING: Tuning = {
   blockPancakeOdds: 0.05,
   blockStrengthWeight: 2,
   blockShedSeconds: 0.6,
+  blockerShedRecoverySeconds: 1.5,
+  blockerHoldRecoverySeconds: 1,
   pancakeHitSpeed: 6,
   returnTeamProfile: { speed: { mean: 1, spread: 0.05 }, strength: { mean: 1, spread: 0.15 } },
 };
