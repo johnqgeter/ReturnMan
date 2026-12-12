@@ -3,6 +3,7 @@ import type { ReturnEndReason, WorldSnapshot } from '../simulation';
 /** Short, readable end reasons. Adding a reason to the simulation makes this fail to compile. */
 const END_REASON_LABELS: Record<ReturnEndReason, string> = {
   muff: 'Muff',
+  turnover: 'Turnover',
   'out-of-bounds': 'Out of bounds',
   safety: 'Safety',
   touchdown: 'Touchdown!',

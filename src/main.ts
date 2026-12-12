@@ -4,6 +4,7 @@ import { createHud } from './shell/hud';
 import { createInputAdapter } from './shell/input';
 import { interpolateBodies } from './shell/interpolate';
 import { createLocalStorageBestReturnStore } from './shell/local-storage-best-return-store';
+import { createLooseBallCues } from './shell/loose-ball-cues';
 import { createPerfOverlay } from './shell/perf-overlay';
 import { createRenderer } from './shell/renderer';
 import { clipTackle, createReplay, SECONDS_AFTER_HIT, type Replay, type TackleClip } from './shell/replay';
@@ -29,6 +30,7 @@ async function boot() {
   const cameraRig = createCameraRig();
   const hud = createHud(document.body);
   const perfOverlay = createPerfOverlay(document.body);
+  const looseBallCues = createLooseBallCues(document.body);
   // Losing pointer lock (Esc, or the browser releasing it) after play has begun opens settings.
   // Clicking outside the panel re-locks; clicks inside it stay in the panel.
   let hasPlayed = false;
@@ -124,6 +126,7 @@ async function boot() {
       for (const event of events) {
         if (event.type === 'tackle') pendingTackle = { step: current.step, spot: event.spot, bigHit: false };
         if (event.type === 'big-hit' && pendingTackle) pendingTackle.bigHit = true;
+        if (event.type === 'muff') looseBallCues.muff();
       }
       if (pendingTackle && current.step - pendingTackle.step >= Math.round(SECONDS_AFTER_HIT / STEP_SECONDS)) {
         clipPendingTackle();
@@ -150,6 +153,8 @@ async function boot() {
       snapshot: current,
       time: replayed?.time ?? (previous.step + (current.step - previous.step) * alpha) * STEP_SECONDS,
     });
+    const ball = bodies.find((b) => b.id === 'ball');
+    looseBallCues.update(renderer.camera, current.phase === 'loose-ball' && !replay && ball ? ball.position : null);
     hud.update(current, replay !== null, lastTackle !== null);
     perfOverlay.frame(frameMs, stepMs, steps);
     requestAnimationFrame(frame);

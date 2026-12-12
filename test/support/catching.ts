@@ -1,10 +1,13 @@
 import {
   DEFAULT_TUNING,
+  FIELD,
+  YARD,
   IDLE_INTENT,
   STEP_SECONDS,
   type ControlIntent,
   type Simulation,
   type SimulationEvent,
+  type Vec3,
   type WorldSnapshot,
 } from '../../src/simulation';
 
@@ -35,6 +38,8 @@ export function runUntil(
 }
 
 export const returnEnded = (snapshot: WorldSnapshot) => snapshot.phase === 'ended';
+
+export const muffed = (_: WorldSnapshot, events: readonly SimulationEvent[]) => events.some((e) => e.type === 'muff');
 
 export interface ApproachOptions {
   /**
@@ -106,4 +111,34 @@ export function ignoreTheBall(snapshot: WorldSnapshot): ControlIntent {
   if (!marker) return IDLE_INTENT;
   const me = returnerOf(snapshot).position;
   return { heading: marker.x > me.x ? -Math.PI / 2 : Math.PI / 2, move: 1, sprint: false, juke: 'none' };
+}
+
+/** Runs (sprinting) straight at a point on the field, re-aiming every step. */
+export function runToward(target: { x: number; z: number }) {
+  return (snapshot: WorldSnapshot): ControlIntent => ({
+    heading: headingToward(returnerOf(snapshot).position, target),
+    move: 1,
+    sprint: true,
+    juke: 'none',
+  });
+}
+
+/**
+ * The spot on the right sideline (+x) `yards` downfield of `from`, and a point 2 m beyond it on
+ * the straight line from `from`: running at that point crosses the sideline there.
+ */
+export function throughTheSidelineAt(from: Vec3, yards: number) {
+  const sidelineX = FIELD.width / 2;
+  const crossing = { x: sidelineX, z: from.z + yards * YARD };
+  const slope = (crossing.z - from.z) / (crossing.x - from.x);
+  return { crossing, target: { x: crossing.x + 2, z: crossing.z + 2 * slope } };
+}
+
+/**
+ * A Returner who Muffs the kick by approaching across its path, then sprints after the Loose Ball.
+ */
+export function chaseTheLooseBall() {
+  const muff = approachTheBall({ travelDegrees: 90 });
+  return (snapshot: WorldSnapshot): ControlIntent =>
+    snapshot.phase === 'loose-ball' ? runToward(snapshot.ball.position)(snapshot) : muff(snapshot);
 }

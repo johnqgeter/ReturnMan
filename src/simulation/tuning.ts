@@ -117,6 +117,22 @@ export interface Tuning {
    * backwards and the Defender falls forward on top.
    */
   readonly tackleTopple: number;
+  /**
+   * Seconds a Muffed ball stays a Loose Ball for the Returner or a Defender to recover; then the
+   * Return ends as a Muff. Raising it gives a longer scramble.
+   */
+  readonly looseBallSeconds: number;
+  /**
+   * How far (metres) beyond a character's capsule surface, on the field plane, a grounded Loose
+   * Ball can be and still be recovered. Raising it makes Recovery easier for everyone.
+   */
+  readonly looseBallReach: number;
+  /**
+   * Linear and angular damping (per second) on the ball once it has landed, standing in for rolling
+   * resistance and the bounce of a pointed ball. Raising it stops a Loose Ball sooner and closer to
+   * where it landed.
+   */
+  readonly looseBallRollDamping: number;
 }
 
 export const DEFAULT_TUNING: Tuning = {
@@ -150,4 +166,7 @@ export const DEFAULT_TUNING: Tuning = {
   defenderBumpRecoverySeconds: 0.6,
   tackleMomentumTransfer: 0.5,
   tackleTopple: 0.3,
+  looseBallSeconds: 3,
+  looseBallReach: 0.5,
+  looseBallRollDamping: 1,
 };

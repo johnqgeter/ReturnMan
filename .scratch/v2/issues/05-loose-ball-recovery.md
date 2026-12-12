@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] New tuning `looseBallSeconds` (~3); new phase/state for the Loose Ball exposed in the snapshot
-- [ ] Returner Recovery → carrying, with the Possession Spot set; Return Yards measured from the Possession Spot (rename catch spot to Possession Spot in the interface)
-- [ ] Defender Recovery → Return ended, reason `turnover`, zero Return Yards; HUD label "Turnover"
-- [ ] Timeout → Return ended as a Muff, zero Return Yards
-- [ ] Tests for each of the above through the seam, plus: a Return after a Recovery scores from the Possession Spot; determinism
+- [x] New tuning `looseBallSeconds` (~3); new phase/state for the Loose Ball exposed in the snapshot
+- [x] Returner Recovery → carrying, with the Possession Spot set; Return Yards measured from the Possession Spot (rename catch spot to Possession Spot in the interface)
+- [x] Defender Recovery → Return ended, reason `turnover`, zero Return Yards; HUD label "Turnover"
+- [x] Timeout → Return ended as a Muff, zero Return Yards
+- [x] Tests for each of the above through the seam, plus: a Return after a Recovery scores from the Possession Spot; determinism
 - [ ] Shell: edge-of-screen marker when the Loose Ball is off-screen, ground ring, a sound cue on the Muff, brief camera nudge toward the ball (verified by playing)

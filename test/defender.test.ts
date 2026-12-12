@@ -282,7 +282,7 @@ describe('Tackle', () => {
   it('strong contact with the ball carrier is a Tackle: the Return ends at that spot', async () => {
     for (const seed of [1, 2, 3]) {
       const sim = await caughtCleanly(seed);
-      const catchSpot = sim.snapshot().catchSpot!;
+      const possessionSpot = sim.snapshot().possessionSpot!;
 
       // Run straight downfield into the oncoming Defender: head-on, hard enough for a Big Hit.
       const events = runUntil(sim, straightDownfield(1, false), returnEnded);
@@ -296,7 +296,7 @@ describe('Tackle', () => {
       expect(result.reason).toBe('tackle');
       expect(result.endSpot).toEqual(tackle.spot);
       // Return Yards measured from the catch spot to the Tackle spot.
-      expect(result.returnYards).toBe(Math.round((tackle.spot.z - catchSpot.z) / YARD));
+      expect(result.returnYards).toBe(Math.round((tackle.spot.z - possessionSpot.z) / YARD));
       expect(result.returnYards).toBeGreaterThan(5);
       expect(sim.snapshot().phase).toBe('ended');
     }

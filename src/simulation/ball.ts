@@ -7,6 +7,7 @@ type Rapier = typeof RAPIER;
 
 /** Placeholder football: a sphere roughly the size of a real ball's short axis. */
 export const BALL_RADIUS = 0.11;
+const FLIGHT_ANGULAR_DAMPING = 0.5;
 
 export interface Ball {
   /** Puts the ball in flight with the given launch velocity. */
@@ -26,12 +27,16 @@ export interface Ball {
   readonly movingBody: MovingBody;
 }
 
-export function createBall(rapier: Rapier, world: RAPIER.World, tee: Vec3): Ball {
+/**
+ * `rollDamping` slows the ball once it has landed: a rolling sphere has no rolling resistance, so
+ * a Loose Ball would otherwise roll on for tens of metres.
+ */
+export function createBall(rapier: Rapier, world: RAPIER.World, tee: Vec3, rollDamping: number): Ball {
   const body = world.createRigidBody(
     rapier.RigidBodyDesc.dynamic()
       .setTranslation(tee.x, tee.y, tee.z)
       .setLinearDamping(0)
-      .setAngularDamping(0.5)
+      .setAngularDamping(FLIGHT_ANGULAR_DAMPING)
       .setCcdEnabled(true),
   );
   // The ball interacts only with the ground and terrain, so any contact it starts is ground
@@ -58,6 +63,8 @@ export function createBall(rapier: Rapier, world: RAPIER.World, tee: Vec3): Ball
       });
       if (touched && state === 'in-flight') {
         state = 'landed';
+        body.setLinearDamping(rollDamping);
+        body.setAngularDamping(rollDamping);
         return true;
       }
       return false;
@@ -74,6 +81,8 @@ export function createBall(rapier: Rapier, world: RAPIER.World, tee: Vec3): Ball
     },
     reset() {
       state = 'on-tee';
+      body.setLinearDamping(0);
+      body.setAngularDamping(FLIGHT_ANGULAR_DAMPING);
       body.setBodyType(rapier.RigidBodyType.Dynamic, true);
       body.setTranslation(tee, true);
       body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);

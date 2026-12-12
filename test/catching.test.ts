@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSimulation, IDLE_INTENT, yardLineZ, type ControlIntent, type Tuning } from '../src/simulation';
-import { approachTheBall, ignoreTheBall, returnEnded, returnerOf, runUntil } from './support/catching';
+import { approachTheBall, ignoreTheBall, muffed, returnEnded, returnerOf, runUntil } from './support/catching';
 import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
 
 async function newSimulation(seed: number, tuning: Partial<Tuning> = {}) {
@@ -10,17 +10,15 @@ async function newSimulation(seed: number, tuning: Partial<Tuning> = {}) {
 const DOWNFIELD: ControlIntent = { heading: 0, move: 1, sprint: false, juke: 'none' };
 
 describe('Catching', () => {
-  it('a kick the Returner ignores lands untouched: Muff, and the Return ends with zero Return Yards', async () => {
+  it('a kick the Returner ignores lands untouched: a Muff, and the ball is loose', async () => {
     for (let seed = 1; seed <= 5; seed++) {
       const sim = await newSimulation(seed);
 
-      const events = runUntil(sim, ignoreTheBall, returnEnded);
+      const events = runUntil(sim, ignoreTheBall, muffed);
 
-      expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff', 'return-ended']);
-      expect(events[1]).toMatchObject({ type: 'muff', cause: 'landed-untouched' });
-      expect(events[2]).toMatchObject({ type: 'return-ended', reason: 'muff', returnYards: 0 });
-      expect(sim.snapshot().phase).toBe('ended');
-      expect(sim.snapshot().result).toEqual({ reason: 'muff', returnYards: 0, endSpot: null, bigHit: false });
+      expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff']);
+      expect(events[1]).toEqual({ type: 'muff', cause: 'landed-untouched' });
+      expect(sim.snapshot().phase).toBe('loose-ball');
       expect(sim.snapshot().ball.state).toBe('landed');
     }
   });
@@ -35,10 +33,10 @@ describe('Catching', () => {
       const snapshot = sim.snapshot();
       expect(snapshot.phase).toBe('carrying');
       expect(snapshot.ball.state).toBe('held');
-      expect(events[1]).toEqual({ type: 'caught', spot: snapshot.catchSpot });
+      expect(events[1]).toEqual({ type: 'caught', spot: snapshot.possessionSpot });
       // The catch spot is where the Returner stood on the field, at the Landing Marker.
       const marker = snapshot.landingMarker!;
-      const spot = snapshot.catchSpot!;
+      const spot = snapshot.possessionSpot!;
       expect(Math.hypot(spot.x - marker.x, spot.z - marker.z)).toBeLessThan(1.5);
       expect(spot.y).toBe(0);
     }
@@ -54,11 +52,10 @@ describe('Catching', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const sim = await newSimulation(seed, fastKick);
 
-      const events = runUntil(sim, approachTheBall({ runUpMetres: 0 }), returnEnded);
+      const events = runUntil(sim, approachTheBall({ runUpMetres: 0 }), muffed);
 
-      expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff', 'return-ended']);
+      expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff']);
       expect(events[1]).toEqual({ type: 'muff', cause: 'bad-catch' });
-      expect(events[2]).toMatchObject({ reason: 'muff', returnYards: 0 });
     }
   });
 
@@ -77,10 +74,10 @@ describe('Catching', () => {
       for (const side of [90, -90]) {
         const sim = await newSimulation(seed);
 
-        const events = runUntil(sim, approachTheBall({ travelDegrees: side }), returnEnded);
+        const events = runUntil(sim, approachTheBall({ travelDegrees: side }), muffed);
 
-        expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff', 'return-ended']);
-        expect(events[2]).toMatchObject({ reason: 'muff', returnYards: 0 });
+        expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff']);
+        expect(events[1]).toEqual({ type: 'muff', cause: 'bad-catch' });
       }
     }
   });
@@ -89,11 +86,11 @@ describe('Catching', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const sim = await newSimulation(seed);
 
-      const events = runUntil(sim, approachTheBall({ travelDegrees: 180 }), returnEnded);
+      const events = runUntil(sim, approachTheBall({ travelDegrees: 180 }), muffed);
 
-      expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff', 'return-ended']);
-      expect(events[2]).toMatchObject({ reason: 'muff', returnYards: 0 });
-      expect(sim.snapshot().catchSpot).toBeNull();
+      expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff']);
+      expect(events[1]).toEqual({ type: 'muff', cause: 'bad-catch' });
+      expect(sim.snapshot().possessionSpot).toBeNull();
     }
   });
 
@@ -127,7 +124,7 @@ describe('The next Return', () => {
     const fresh = sim.snapshot();
     expect(fresh.phase).toBe('waiting-for-kick');
     expect(fresh.result).toBeNull();
-    expect(fresh.catchSpot).toBeNull();
+    expect(fresh.possessionSpot).toBeNull();
     expect(fresh.landingMarker).toBeNull();
     expect(fresh.ball.state).toBe('on-tee');
     expect(fresh.ball.position.z).toBeCloseTo(yardLineZ(65), 1);

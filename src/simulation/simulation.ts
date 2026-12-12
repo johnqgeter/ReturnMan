@@ -69,7 +69,7 @@ export interface Simulation {
   snapshot(): WorldSnapshot;
   /**
    * Starts the next Return (usually once the current one has ended): puts the Returner, the Defender and the
-   * ball back at their starting spots, clears the catch spot and result, and returns to
+   * ball back at their starting spots, clears the Possession Spot and result, and returns to
    * 'waiting-for-kick'. The kick launches after the usual delay and is the next one in the seeded
    * sequence. A Tackle's ragdolls are removed and both characters get their capsules back. The
    * snapshot recorder keeps rolling across Returns.
@@ -98,7 +98,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   createGround(world, options.terrain ?? []);
   const returner = createReturner(RAPIER, world, tuning);
   const tee = { x: 0, y: BALL_RADIUS, z: KICK_LINE_Z };
-  const ball = createBall(RAPIER, world, tee);
+  const ball = createBall(RAPIER, world, tee, tuning.looseBallRollDamping);
   const defender =
     options.defender === false
       ? null
@@ -121,19 +121,22 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   let returnStartStep = 0;
   let phase: ReturnPhase = 'waiting-for-kick';
   let landingMarker: Vec3 | null = null;
-  let catchSpot: Vec3 | null = null;
+  let possessionSpot: Vec3 | null = null;
+  // Steps left before a Loose Ball nobody has recovered ends the Return as a Muff.
+  let looseBallStepsLeft = 0;
   let result: ReturnResult | null = null;
   // The highest Return Yards of any finished Return so far, across sessions; null if none.
   let bestReturn: number | null = options.storage.load();
   const collisionEvents = new RAPIER.EventQueue(true);
 
   /**
-   * Ends the Return. Pass the end spot for an end after a catch (Tackle spot, sideline crossing,
-   * goal line), which is scored from the catch spot; pass null for a Muff, which scores zero.
+   * Ends the Return. Pass the end spot for an end after the Returner gained possession (Tackle
+   * spot, sideline crossing, goal line), which is scored from the Possession Spot; pass null for a
+   * Muff or a Turnover, which score zero.
    */
   function endReturn(reason: ReturnEndReason, endSpot: Vec3 | null, events: SimulationEvent[], bigHit = false) {
     phase = 'ended';
-    const yards = endSpot && catchSpot ? returnYards(catchSpot, endSpot) : 0;
+    const yards = endSpot && possessionSpot ? returnYards(possessionSpot, endSpot) : 0;
     result = { reason, returnYards: yards, endSpot, bigHit };
     // Every finished Return competes for the best, a Muff's 0 included; the store is written
     // only when the best actually changes.
@@ -204,8 +207,8 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
    * kinematic capsules, so the strength is their closing speed along the line between their
    * centres (impulse per unit mass), from `vr` and `vd`, the velocities they closed in at before
    * this step's moves. The ball carrier is tackled at or above the threshold; anything weaker, and
-   * any contact before the catch (a Defender may not tackle a Returner without the ball), is a
-   * Bump. A Defender recovering from a Bump makes no contact.
+   * any contact while the Returner does not have the ball (before the catch or during a Loose
+   * Ball), is a Bump. A Defender recovering from a Bump makes no contact.
    */
   function resolveContact(defender: Defender, vr: Vec3, vd: Vec3, events: SimulationEvent[]) {
     const r = returner.position();
@@ -237,7 +240,42 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
 
   function muff(cause: MuffEvent['cause'], events: SimulationEvent[]) {
     events.push({ type: 'muff', cause });
-    endReturn('muff', null, events);
+    phase = 'loose-ball';
+    looseBallStepsLeft = Math.round(tuning.looseBallSeconds / STEP_SECONDS);
+  }
+
+  /**
+   * Recovery is by reach, not contact (the ball never collides with characters): a Loose Ball that
+   * has touched the ground counts as recovered once it is within `tuning.looseBallReach` of the
+   * character's capsule on the field plane and no higher than the top of the capsule.
+   */
+  function withinReach(at: Vec3): boolean {
+    const loose = ball.snapshot();
+    const b = loose.position;
+    return (
+      loose.state === 'landed' &&
+      Math.hypot(b.x - at.x, b.z - at.z) <= CHARACTER_RADIUS + tuning.looseBallReach &&
+      b.y <= at.y + CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS
+    );
+  }
+
+  /** Who, if anyone, recovers the Loose Ball this step: the Returner first, so a tie is his. */
+  function recoverLooseBall(events: SimulationEvent[]) {
+    const recoverer = [returner, defender].find((c) => c && withinReach(c.position()));
+    if (!recoverer) {
+      if (--looseBallStepsLeft <= 0) endReturn('muff', null, events);
+      return;
+    }
+    const at = recoverer.position();
+    const spot = { x: at.x, y: 0, z: at.z };
+    events.push({ type: 'recovery', character: recoverer.movingBody.id, spot });
+    if (recoverer === returner) {
+      possessionSpot = spot;
+      phase = 'carrying';
+      ball.hold();
+    } else {
+      endReturn('turnover', null, events);
+    }
   }
 
   function armReach(): number {
@@ -268,9 +306,12 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       // A ragdolled character is limp: its capsule neither moves nor takes control.
       const juked = ragdolls ? null : returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
       if (juked) events.push(juked);
-      // The Defender is released by the kick and pursues while the ball is live.
+      // The Defender is released by the kick and pursues while the ball is live: the ball carrier,
+      // or the ball itself while it is loose.
       if (ragdolls) {
         // Limp after the Tackle, like the Returner.
+      } else if (phase === 'loose-ball') {
+        defender?.pursue(ball.snapshot(), STEP_SECONDS, GRAVITY);
       } else if (phase === 'ball-in-flight' || phase === 'carrying') {
         defender?.pursue(
           { position: returner.position(), velocity: returner.velocity() },
@@ -284,6 +325,8 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       const returnerBefore = returner.position();
       world.step(collisionEvents);
       const touchedGround = ball.afterStep(collisionEvents);
+      // Before the kick's own checks, so a Loose Ball's window starts on the step after the Muff.
+      if (phase === 'loose-ball') recoverLooseBall(events);
       if (phase === 'ball-in-flight') {
         const flying = ball.snapshot();
         const zone = catchZoneCentre(returner.position(), returner.heading(), tuning);
@@ -299,10 +342,10 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
           );
           if (score >= tuning.catchScoreThreshold) {
             const at = returner.position();
-            catchSpot = { x: at.x, y: 0, z: at.z };
+            possessionSpot = { x: at.x, y: 0, z: at.z };
             phase = 'carrying';
             ball.hold();
-            events.push({ type: 'caught', spot: catchSpot });
+            events.push({ type: 'caught', spot: possessionSpot });
           } else {
             muff('bad-catch', events);
           }
@@ -320,7 +363,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         else if (safety) endReturn('safety', safety, events);
         else if (touchdown) endReturn('touchdown', touchdown, events);
       }
-      if (phase === 'ball-in-flight' || phase === 'carrying') {
+      if (phase === 'ball-in-flight' || phase === 'loose-ball' || phase === 'carrying') {
         if (defender) resolveContact(defender, closing.returner, closing.defender!, events);
       } else {
         touching = false;
@@ -344,7 +387,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         ball: ball.snapshot(),
         armReach: armReach(),
         landingMarker,
-        catchSpot,
+        possessionSpot,
         result,
         bestReturn,
       };
@@ -360,7 +403,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       phase = 'waiting-for-kick';
       returnStartStep = stepCount;
       landingMarker = null;
-      catchSpot = null;
+      possessionSpot = null;
       result = null;
       touching = false;
     },

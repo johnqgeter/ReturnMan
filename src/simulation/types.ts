@@ -33,7 +33,12 @@ export interface ControlIntent {
 
 export const IDLE_INTENT: ControlIntent = { heading: 0, move: 0, strafe: 0, sprint: false, juke: 'none' };
 
-export type ReturnPhase = 'waiting-for-kick' | 'ball-in-flight' | 'carrying' | 'ended';
+/**
+ * 'loose-ball' follows a Muff: the ball is live on the field (see WorldSnapshot.ball) until the
+ * Returner recovers it (back to 'carrying'), a Defender recovers it, or `tuning.looseBallSeconds`
+ * runs out (both 'ended').
+ */
+export type ReturnPhase = 'waiting-for-kick' | 'ball-in-flight' | 'loose-ball' | 'carrying' | 'ended';
 
 /** Stable identifier of a moving body; persists for the life of a Return. */
 export type BodyId = string;
@@ -95,10 +100,10 @@ export interface WorldSnapshot {
   /** Predicted spot (on the ground) where the kick will come down; null before the kick. */
   readonly landingMarker: Vec3 | null;
   /**
-   * Where the Returner stood on the field (y = 0) when they caught the ball; Return Yards are
-   * measured from here. Null until a clean catch.
+   * The Possession Spot: where the Returner stood on the field (y = 0) when they gained possession,
+   * by a clean catch or a Recovery; Return Yards are measured from here. Null until then.
    */
-  readonly catchSpot: Vec3 | null;
+  readonly possessionSpot: Vec3 | null;
   /** How the Return ended; null until the phase is 'ended'. */
   readonly result: ReturnResult | null;
   /**
@@ -110,9 +115,11 @@ export interface WorldSnapshot {
 }
 
 /**
- * Why a Return ended. Every reason but 'muff' ends the Return at an end spot after a catch, scored
- * with the general Return Yards rule (there are no touchbacks; a catch in the own end zone is
- * returned like any other, and its Return Yards can be negative):
+ * Why a Return ended. 'muff' (a Loose Ball nobody recovered in time) and 'turnover' (a Loose Ball
+ * recovered by a Defender) score zero. Every other reason ends the Return at an end spot after the Returner gained
+ * possession, scored from the Possession Spot with the general Return Yards rule (there are no
+ * touchbacks; a catch in the own end zone is returned like any other, and its Return Yards can be
+ * negative):
  * - 'out-of-bounds': the Returner's capsule centre crossed a sideline while carrying; the end spot
  *   is the crossing point on the sideline.
  * - 'touchdown': the Returner's capsule centre reached the opponent goal line while carrying (and
@@ -121,13 +128,13 @@ export interface WorldSnapshot {
  * - 'tackle': a Defender's contact with the ball carrier was strong enough to be a Tackle; the end
  *   spot is the Tackle spot (see TackleEvent).
  */
-export type ReturnEndReason = 'muff' | 'out-of-bounds' | 'safety' | 'touchdown' | 'tackle';
+export type ReturnEndReason = 'muff' | 'turnover' | 'out-of-bounds' | 'safety' | 'touchdown' | 'tackle';
 
 export interface ReturnResult {
   readonly reason: ReturnEndReason;
-  /** Whole-number Return Yards (a Muff always scores 0; can be negative). */
+  /** Whole-number Return Yards (a Muff or a Turnover always scores 0; can be negative). */
   readonly returnYards: number;
-  /** Where the Return ended, or null when it ended without a catch (a Muff). */
+  /** Where the Return ended, or null when the Returner never had the ball (a Muff or a Turnover). */
   readonly endSpot: Vec3 | null;
   /** Whether the Return ended in a Big Hit (see BigHitEvent). */
   readonly bigHit: boolean;
@@ -147,17 +154,29 @@ export interface JukedEvent {
 /** The Returner caught the ball cleanly and now carries it; the phase is now 'carrying'. */
 export interface CaughtEvent {
   readonly type: 'caught';
-  /** The catch spot (see WorldSnapshot.catchSpot). */
+  /** The Possession Spot (see WorldSnapshot.possessionSpot). */
   readonly spot: Vec3;
 }
 
 /**
  * A failed catch: the kick touched the ground before the Returner caught it, or it reached the
- * Returner's hands with a Catch Score below the threshold. Always followed by 'return-ended'.
+ * Returner's hands with a Catch Score below the threshold. The phase is now 'loose-ball'.
  */
 export interface MuffEvent {
   readonly type: 'muff';
   readonly cause: 'landed-untouched' | 'bad-catch';
+}
+
+/**
+ * Someone gained possession of the Loose Ball. A Returner Recovery sets the Possession Spot and
+ * the Return goes on ('carrying'); a Defender Recovery is a Turnover, followed by 'return-ended'.
+ */
+export interface RecoveryEvent {
+  readonly type: 'recovery';
+  /** The recovering character's body ID ('returner' or a Defender's). */
+  readonly character: BodyId;
+  /** Where the recovering character stood on the field (y = 0). */
+  readonly spot: Vec3;
 }
 
 /**
@@ -170,8 +189,8 @@ interface DefenderContact {
 }
 
 /**
- * Defender contact too weak to be a Tackle, or any contact before the catch (only the ball
- * carrier can be tackled). The Returner is shoved away from the Defender and the Return goes on;
+ * Defender contact too weak to be a Tackle, or any contact while the Returner does not have
+ * the ball (only the ball carrier can be tackled). The Returner is shoved away from the Defender and the Return goes on;
  * the Defender stands briefly to recover, then pursues again.
  */
 export interface BumpEvent extends DefenderContact {
@@ -205,6 +224,7 @@ export type SimulationEvent =
   | JukedEvent
   | CaughtEvent
   | MuffEvent
+  | RecoveryEvent
   | BumpEvent
   | TackleEvent
   | BigHitEvent

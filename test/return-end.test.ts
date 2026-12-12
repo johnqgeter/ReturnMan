@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createSimulation,
-  FIELD,
-  YARD,
-  type ControlIntent,
-  type Tuning,
-  type Vec3,
-  type WorldSnapshot,
-} from '../src/simulation';
-import { approachTheBall, headingToward, ignoreTheBall, returnEnded, returnerOf, runUntil } from './support/catching';
+import { createSimulation, FIELD, YARD, type Tuning } from '../src/simulation';
+import { approachTheBall, ignoreTheBall, returnEnded, runToward, runUntil, throughTheSidelineAt } from './support/catching';
 import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
 
 const SIDELINE_X = FIELD.width / 2;
@@ -17,27 +9,7 @@ const SIDELINE_X = FIELD.width / 2;
 async function caughtCleanly(seed: number, tuning: Partial<Tuning> = {}) {
   const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning, defender: false });
   runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
-  return { sim, catchSpot: sim.snapshot().catchSpot! };
-}
-
-/** Runs (sprinting) straight at a point on the field, re-aiming every step. */
-function runToward(target: { x: number; z: number }) {
-  return (snapshot: WorldSnapshot): ControlIntent => ({
-    heading: headingToward(returnerOf(snapshot).position, target),
-    move: 1,
-    sprint: true,
-    juke: 'none',
-  });
-}
-
-/**
- * The spot on the right sideline (+x) `yards` downfield of the catch spot, and a point 2 m beyond
- * it on the straight line from the catch spot: running at that point crosses the sideline there.
- */
-function throughTheSidelineAt(catchSpot: Vec3, yards: number) {
-  const crossing = { x: SIDELINE_X, z: catchSpot.z + yards * YARD };
-  const slope = (crossing.z - catchSpot.z) / (crossing.x - catchSpot.x);
-  return { crossing, target: { x: crossing.x + 2, z: crossing.z + 2 * slope } };
+  return { sim, catchSpot: sim.snapshot().possessionSpot! };
 }
 
 describe('Out of bounds', () => {
@@ -156,7 +128,7 @@ describe('Best Return', () => {
     const storage = createInMemoryBestReturnStore(10);
     const sim = await createSimulation({ seed: 2, storage, defender: false });
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
-    const { target } = throughTheSidelineAt(sim.snapshot().catchSpot!, 12);
+    const { target } = throughTheSidelineAt(sim.snapshot().possessionSpot!, 12);
 
     const events = runUntil(sim, runToward(target), returnEnded);
 
@@ -171,7 +143,7 @@ describe('Best Return', () => {
     const storage = createInMemoryBestReturnStore(20);
     const sim = await createSimulation({ seed: 2, storage, defender: false });
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
-    const { target } = throughTheSidelineAt(sim.snapshot().catchSpot!, 12);
+    const { target } = throughTheSidelineAt(sim.snapshot().possessionSpot!, 12);
 
     runUntil(sim, runToward(target), returnEnded);
 
@@ -188,7 +160,7 @@ describe('Best Return', () => {
 
     sim.startNextReturn();
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
-    const { target } = throughTheSidelineAt(sim.snapshot().catchSpot!, 12);
+    const { target } = throughTheSidelineAt(sim.snapshot().possessionSpot!, 12);
     runUntil(sim, runToward(target), returnEnded);
 
     expect(sim.snapshot().bestReturn).toBe(12);

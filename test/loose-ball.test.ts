@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { createSimulation, DEFAULT_TUNING, IDLE_INTENT, STEP_SECONDS, type ControlIntent, type Tuning, type WorldSnapshot } from '../src/simulation';
+import {
+  chaseTheLooseBall,
+  ignoreTheBall,
+  muffed,
+  returnEnded,
+  returnerOf,
+  runToward,
+  runUntil,
+  throughTheSidelineAt,
+} from './support/catching';
+import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
+
+async function newSimulation(seed: number, options: { tuning?: Partial<Tuning>; defender?: boolean } = {}) {
+  return createSimulation({ seed, storage: createInMemoryBestReturnStore(), ...options });
+}
+
+describe('Loose Ball', () => {
+  it('a Muff leaves the ball loose instead of ending the Return', async () => {
+    const sim = await newSimulation(1, { defender: false });
+
+    const events = runUntil(sim, ignoreTheBall, muffed);
+
+    expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff']);
+    expect(sim.snapshot().phase).toBe('loose-ball');
+    expect(sim.snapshot().result).toBeNull();
+  });
+
+  it('a Loose Ball nobody recovers ends the Return as a Muff with zero Return Yards after looseBallSeconds', async () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = await newSimulation(seed, { defender: false, tuning: { looseBallSeconds: 2 } });
+      runUntil(sim, ignoreTheBall, muffed);
+      const muffStep = sim.snapshot().step;
+
+      const events = runUntil(sim, ignoreTheBall, (s) => s.phase === 'ended');
+
+      expect(events.map((e) => e.type)).toEqual(['return-ended']);
+      expect(events[0]).toMatchObject({ reason: 'muff', returnYards: 0, endSpot: null });
+      expect(sim.snapshot().step - muffStep).toBe(Math.round(2 / STEP_SECONDS));
+    }
+  });
+
+  it('a Loose Ball bounces and rolls, but soon comes to rest within reach of the scramble', async () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = await newSimulation(seed, { defender: false, tuning: { looseBallSeconds: 10 } });
+      runUntil(sim, ignoreTheBall, muffed);
+      const landed = sim.snapshot().ball.position;
+
+      for (let i = 0; i < 3 / STEP_SECONDS; i++) sim.step(IDLE_INTENT);
+
+      const { position, velocity } = sim.snapshot().ball;
+      expect(Math.hypot(position.x - landed.x, position.z - landed.z)).toBeLessThan(15);
+      expect(Math.hypot(velocity.x, velocity.z)).toBeLessThan(1);
+    }
+  });
+
+  it('the Returner who reaches the Loose Ball first recovers it: carrying, from the Possession Spot', async () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = await newSimulation(seed, { defender: false });
+
+      const events = runUntil(sim, chaseTheLooseBall(), (s) => s.phase === 'carrying' || s.phase === 'ended');
+
+      expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff', 'recovery']);
+      const snapshot = sim.snapshot();
+      const me = returnerOf(snapshot).position;
+      expect(events[2]).toEqual({ type: 'recovery', character: 'returner', spot: { x: me.x, y: 0, z: me.z } });
+      expect(snapshot.phase).toBe('carrying');
+      expect(snapshot.possessionSpot).toEqual({ x: me.x, y: 0, z: me.z });
+      expect(snapshot.ball.state).toBe('held');
+    }
+  });
+
+  it('a Return after a Recovery is scored from the Possession Spot', async () => {
+    const sim = await newSimulation(2, { defender: false });
+    runUntil(sim, chaseTheLooseBall(), (s) => s.phase === 'carrying');
+    const { target } = throughTheSidelineAt(sim.snapshot().possessionSpot!, 12);
+
+    const events = runUntil(sim, runToward(target), returnEnded);
+
+    expect(events.at(-1)).toMatchObject({ type: 'return-ended', reason: 'out-of-bounds', returnYards: 12 });
+  });
+
+  it('a Defender who reaches the Loose Ball first makes it a Turnover: zero Return Yards', async () => {
+    for (const seed of [1, 2, 3]) {
+      // A long window, so the Defender always gets there while the Returner walks away.
+      const sim = await newSimulation(seed, { tuning: { looseBallSeconds: 10 } });
+
+      const events = runUntil(sim, ignoreTheBall, returnEnded, 20);
+
+      expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff', 'recovery', 'return-ended']);
+      const defender = sim.snapshot().bodies.find((b) => b.id === 'defender')!.position;
+      expect(events[2]).toEqual({ type: 'recovery', character: 'defender', spot: { x: defender.x, y: 0, z: defender.z } });
+      expect(events[3]).toMatchObject({ reason: 'turnover', returnYards: 0, endSpot: null });
+      expect(sim.snapshot().possessionSpot).toBeNull();
+    }
+  });
+
+  it('contact with a Returner who has not recovered the Loose Ball is a Bump, never a Tackle', async () => {
+    const sim = await newSimulation(1, { tuning: { looseBallSeconds: 10 } });
+    runUntil(sim, chaseTheLooseBall(), muffed);
+    // Stand in the Defender's path, a few metres short of the ball: he runs into the Returner at
+    // full speed, well above a Tackle's closing speed.
+    const inTheDefendersPath = (s: WorldSnapshot): ControlIntent => {
+      const d = s.bodies.find((b) => b.id === 'defender')!.position;
+      const b = s.ball.position;
+      const length = Math.hypot(d.x - b.x, d.z - b.z);
+      const spot = { x: b.x + ((d.x - b.x) / length) * 3, z: b.z + ((d.z - b.z) / length) * 3 };
+      const me = returnerOf(s).position;
+      return Math.hypot(spot.x - me.x, spot.z - me.z) < 0.3 ? IDLE_INTENT : runToward(spot)(s);
+    };
+
+    const events = runUntil(sim, inTheDefendersPath, (_, e) => e.some((x) => x.type === 'bump' || x.type === 'tackle'));
+
+    const contact = events.find((e) => e.type === 'bump' || e.type === 'tackle')!;
+    expect(contact).toMatchObject({ type: 'bump', contactSpeed: expect.toSatisfy((v: number) => v >= DEFAULT_TUNING.tackleThreshold) });
+    expect(sim.snapshot().phase).toBe('loose-ball');
+  });
+
+  it('the same seed and inputs give the same Loose Ball scramble', async () => {
+    async function scramble() {
+      const sim = await newSimulation(4);
+      return runUntil(sim, chaseTheLooseBall(), returnEnded, 30);
+    }
+
+    expect(await scramble()).toEqual(await scramble());
+  });
+
+  it('the next Return clears the Possession Spot from a Recovery', async () => {
+    const sim = await newSimulation(1, { defender: false });
+    runUntil(sim, chaseTheLooseBall(), (s) => s.phase === 'carrying');
+
+    sim.startNextReturn();
+
+    expect(sim.snapshot().possessionSpot).toBeNull();
+    expect(sim.snapshot().phase).toBe('waiting-for-kick');
+  });
+});

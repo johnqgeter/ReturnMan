@@ -18,6 +18,7 @@ const UNIFORMS: Record<string, CharacterTint> = {
 };
 const BALL_COLOR = 0x7a3e12;
 const LANDING_MARKER_COLOR = 0xffe14d;
+const LOOSE_BALL_RING_COLOR = 0xff7a1a;
 
 /** What the renderer needs besides the interpolated bodies. */
 export interface DrawContext {
@@ -31,7 +32,7 @@ export interface Renderer {
   readonly camera: THREE.PerspectiveCamera;
   /**
    * Places body meshes from interpolated snapshot data and shows the Landing Marker at
-   * `landingMarker` (hidden when null). Characters are placeholder capsules until the character
+   * `landingMarker` (hidden when null), and a ring on the ground around a Loose Ball. Characters are placeholder capsules until the character
    * model has loaded, then animated, tinted models. The renderer never reads physics.
    */
   draw(bodies: readonly InterpolatedBody[], landingMarker: Vec3 | null, context: DrawContext): void;
@@ -64,8 +65,9 @@ export function createRenderer(container: HTMLElement): Renderer {
 
   const meshes = new Map<string, THREE.Object3D>();
   const views = new Map<string, CharacterView>();
-  const marker = createLandingMarker();
-  scene.add(marker);
+  const marker = createGroundMarker(LANDING_MARKER_COLOR);
+  const looseBallRing = createGroundMarker(LOOSE_BALL_RING_COLOR);
+  scene.add(marker, looseBallRing);
 
   // Until the model arrives (or if it fails to load) characters stay as capsules.
   let characterModel: CharacterModel | null = null;
@@ -102,6 +104,10 @@ export function createRenderer(container: HTMLElement): Renderer {
       if (landingMarker) marker.position.set(landingMarker.x, landingMarker.y + 0.02, landingMarker.z);
       const ballBody = bodies.find((b) => b.id === 'ball');
       if (ballBody) ballPosition.set(ballBody.position.x, ballBody.position.y, ballBody.position.z);
+      // The ring around a Loose Ball pulses so it catches the eye.
+      looseBallRing.visible = snapshot.phase === 'loose-ball' && ballBody !== undefined;
+      looseBallRing.position.set(ballPosition.x, 0.03, ballPosition.z);
+      looseBallRing.scale.setScalar(0.8 + 0.15 * Math.sin(time * 10));
       const ragdolls = ragdollPartsByCharacter(bodies);
       // Bodies missing from this frame (ragdoll parts after the next Return starts) are hidden.
       for (const mesh of meshes.values()) mesh.visible = false;
@@ -194,10 +200,10 @@ function createBallMesh(): THREE.Object3D {
 }
 
 /** A flat ghost ring with a faint disc, lying on the field. */
-function createLandingMarker(): THREE.Object3D {
+function createGroundMarker(color: number): THREE.Object3D {
   const marker = new THREE.Group();
   const material = new THREE.MeshBasicMaterial({
-    color: LANDING_MARKER_COLOR,
+    color,
     transparent: true,
     opacity: 0.75,
     depthWrite: false,
@@ -206,7 +212,7 @@ function createLandingMarker(): THREE.Object3D {
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(0.9, 40),
     new THREE.MeshBasicMaterial({
-      color: LANDING_MARKER_COLOR,
+      color,
       transparent: true,
       opacity: 0.2,
       depthWrite: false,
