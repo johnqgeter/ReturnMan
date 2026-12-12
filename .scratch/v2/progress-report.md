@@ -17,8 +17,9 @@
 | 07 | Blockers: formation, drop-back, assignment, Hold | Done | 34e58cb | 114 |
 | 08 | Block outcomes: Hold, Shed, Pancake | Done | 7729b4e | 118 + 4 perf |
 | 09 | Loose Ball out of bounds and Touchback | Done | 1bd7eb2 | 122 |
-| 10 | Re-blocking and Blocker recovery after a Shed | Done | (see git log) | 124 |
-| 11 | Lead blocking | Not started | | |
+| 10 | Re-blocking and Blocker recovery after a Shed | Done | 876a3aa | 124 |
+| 11 | Lead blocking | Done | (see git log) | 127 |
+| 12 | Stuck contact: a Defender pressed against the Returner | In progress | | |
 
 Dependencies:
 - 01 and 02 start immediately, in parallel.
@@ -49,6 +50,8 @@ Spec: `.scratch/v2/spec.md`. ADRs 0004 (classic kickoff) and 0005 (contact by to
 - **09**: While the ball is loose, the sideline and end-line checks now also run on the ball. A crossing at or behind your own goal line ends the Return as a `touchback`; anywhere else it's `out-of-bounds`, with the end spot at the crossing. Both score 0, since there is no Possession Spot after a Muff. **Side effect:** many kicks land near the goal line, so a Muffed ball often rolls out the back, and **many Muffs now end as Touchbacks.** The seed-3 Turnover test needed a shorter kick because of it. Revisit kick depth or roll damping after playing.
 
 - **10**: The once-per-Return rule is gone: any free Blocker can Block any Defender who isn't in a Block or Pancaked. A Shed Blocker now recovers for `blockerShedRecoverySeconds` (1.5 s). **Added beyond the ticket:** `blockerHoldRecoverySeconds` (1 s). Without it, a Blocker whose Hold ended was still touching his Defender and Held him again at once, so Holds never ended; 0.5 s wasn't enough. **Measured:** about 8.2 Blocks per Return, almost unchanged, so second-row pickups are still rare. Lead blocking (ticket 11) should change that. Perf is unchanged: 0.26 ms average for 11 on 11.
+
+- **11**: Once the Returner has the ball, each idle Blocker targets a free Defender: the ones nearest a spot 5 yd ahead of the Returner, each claimed by the closest idle Blocker. He runs to a point `blockerLeadYards` (5) from the Returner toward that Defender, then straight at him, and touching him starts a normal Block. A Blocker with nobody left leads ahead on his own side, so the convoy fans out instead of clogging the Returner's path. A test confirms a straight run through 10 Blockers isn't stopped by them. **Measured:** Blocks per Return rose from 8.5 to 9.4, and average Return Yards from 14.5 to 15.8 for a scripted straight-line runner. Perf: 0.255 ms average. **Found:** a Defender who Bumps the Returner at almost no speed can stay pressed against him forever. Contact only counts on first touch, so the Return never ends. It happened in 2–5 of 80 scripted Returns. Ticket 12 fixes it.
 
 ## Needs you (cannot be checked by tests)
 

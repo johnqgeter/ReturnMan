@@ -290,6 +290,45 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   }
 
   /**
+   * Lead Blocks: where each Blocker left free by `assigned` runs once the Returner has the ball.
+   * The Defenders nobody is Blocking or going after are taken nearest the spot
+   * `tuning.blockerLeadYards` ahead of the Returner first, each by the nearest free Blocker, who
+   * runs that far from the Returner toward him (or right at him once he is closer), so the
+   * Defender runs into him. A Blocker left over leads toward his own side of the field rather than
+   * straight ahead, so the convoy fans out in front of the Returner instead of piling up in his path.
+   */
+  function leadSpots(assigned: Map<Blocker, Defender>): Map<Blocker, { x: number; z: number }> {
+    const r = returner.position();
+    const lead = tuning.blockerLeadYards * YARD;
+    const toward = (p: { x: number; z: number }) => {
+      const reach = Math.min(1, lead / Math.hypot(p.x - r.x, p.z - r.z));
+      return { x: r.x + (p.x - r.x) * reach, z: r.z + (p.z - r.z) * reach };
+    };
+    const free = blockers.filter((b) => !blocking(b) && !assigned.has(b));
+    const taken = new Set(assigned.values());
+    const threats = defenders
+      .filter((d) => blockable(d) && !taken.has(d))
+      .map((d) => {
+        const p = d.position();
+        return { p, distance: Math.hypot(p.x - r.x, p.z - r.z - lead) };
+      })
+      .sort((a, b) => a.distance - b.distance);
+    const spots = new Map<Blocker, { x: number; z: number }>();
+    for (const { p } of threats.slice(0, free.length)) {
+      let nearest = 0;
+      let best = Infinity;
+      free.forEach((b, i) => {
+        const at = b.position();
+        const distance = Math.hypot(p.x - at.x, p.z - at.z);
+        if (distance < best) [nearest, best] = [i, distance];
+      });
+      spots.set(free.splice(nearest, 1)[0]!, toward(p));
+    }
+    for (const blocker of free) spots.set(blocker, toward({ x: blocker.position().x, z: r.z + lead }));
+    return spots;
+  }
+
+  /**
    * The seeded contest that decides a Block as it starts: the base odds, with the Shed odds scaled
    * up and the Pancake odds down the stronger the Defender is than his Blocker.
    */
@@ -434,13 +473,15 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         if (target && !held(defender)) defender.pursue(target, STEP_SECONDS, GRAVITY);
         else defender.stand(STEP_SECONDS, GRAVITY);
       }
-      // The Blockers drop back once the ball is kicked and go after Defenders as they come near;
+      // The Blockers drop back once the ball is kicked, go after Defenders as they come near and,
+      // once the Returner has the ball, Lead Block for him;
       // a Blocker in a Block stands locked with his Defender and stands on while he recovers from it,
       // and once the Return ends they all stand.
       const assigned = live() ? assignments() : null;
+      const leads = assigned && phase === 'carrying' ? leadSpots(assigned) : null;
       for (const blocker of blockers) {
         if (!assigned || blocking(blocker)) blocker.stand(STEP_SECONDS, GRAVITY);
-        else blocker.runTo(assigned.get(blocker)?.position() ?? blocker.setSpot, STEP_SECONDS, GRAVITY);
+        else blocker.runTo(assigned.get(blocker)?.position() ?? leads?.get(blocker) ?? blocker.setSpot, STEP_SECONDS, GRAVITY);
       }
       const ballBefore = ball.snapshot().position;
       const returnerBefore = returner.position();

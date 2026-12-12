@@ -187,6 +187,12 @@ export interface Tuning {
    * many yards. Raise it to make Blockers go after Defenders earlier and further from the Returner.
    */
   readonly blockerEngageYards: number;
+  /**
+   * How far ahead of the Returner, in yards, a Blocker with nobody in range runs once the Returner
+   * has the ball, toward the Defender threatening his path (a Lead Block). Raise it to meet
+   * Defenders further from the Returner, at the cost of leaving him a longer gap to close.
+   */
+  readonly blockerLeadYards: number;
   /** How long a Hold keeps a Blocker and his Defender locked, in seconds. Raise it to keep Defenders out of the chase longer. */
   readonly blockHoldSeconds: number;
   /**
@@ -272,6 +278,7 @@ export const DEFAULT_TUNING: Tuning = {
   blockerDropBackYards: 15,
   blockerSpeed: 7,
   blockerEngageYards: 12,
+  blockerLeadYards: 5,
   blockHoldSeconds: 2.5,
   blockShedOdds: 0.25,
   blockPancakeOdds: 0.05,
