@@ -66,6 +66,10 @@ _Avoid_: Pickup, scoop
 A Loose Ball recovered by a Defender. The Return scores zero.
 _Avoid_: Fumble, takeaway
 
+**Touchback**:
+A Loose Ball going out of bounds from inside the Returner's own end zone. It ends the Return.
+_Avoid_: Out the back (for a Loose Ball), dead ball
+
 **Possession Spot**:
 Where the Returner first gained possession of the ball, by a clean catch or a Recovery. Return Yards are measured from it.
 _Avoid_: Catch spot (when a Recovery is possible), start spot
@@ -107,6 +111,10 @@ _Avoid_: Escape, beat the block
 **Pancake**:
 A Block in which the Defender is knocked flat and out of the Return.
 _Avoid_: Knockdown, flatten
+
+**Lead Block**:
+A Blocker with nobody to Block running ahead of the Returner to take on the Defender threatening his path.
+_Avoid_: Escort, convoy
 
 **Big Hit**:
 A Tackle forceful enough to earn an automatic replay. Every Big Hit is a Tackle; not every Tackle is a Big Hit.

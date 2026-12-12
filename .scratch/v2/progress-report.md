@@ -16,6 +16,9 @@
 | 06 | Kicking Team roster and Lanes | Done | 887a4f7 | 104 |
 | 07 | Blockers: formation, drop-back, assignment, Hold | Done | 34e58cb | 114 |
 | 08 | Block outcomes: Hold, Shed, Pancake | Done | 7729b4e | 118 + 4 perf |
+| 09 | Loose Ball out of bounds and Touchback | In progress | | |
+| 10 | Re-blocking and Blocker recovery after a Shed | Not started | | |
+| 11 | Lead blocking | Not started | | |
 
 Dependencies:
 - 01 and 02 start immediately, in parallel.
@@ -54,10 +57,10 @@ Spec: `.scratch/v2/spec.md`. ADRs 0004 (classic kickoff) and 0005 (contact by to
 
 ## Open issues and decisions made along the way
 
-- **A Loose Ball that leaves the field isn't handled yet.** With roll damping it rarely happens. In real football, a muffed kick going out of bounds gives the ball to the receiving team at that spot. Decide whether that should end the Return (and how it scores) or have the ball bounce back.
-- **Agent's rule, please confirm: a Defender can only be Blocked once per Return.** After his Hold ends he stays in the chase for good. The alternative is letting Blockers re-engage freed Defenders.
+- ~~Loose Ball leaving the field~~ **Decided (after v2 playtest):** it ends the Return as out of bounds, or as a Touchback from the end zone, scoring 0 for now. Ticket 09.
+- ~~Blocked once per Return~~ **Overruled:** Defenders can be re-Blocked, which is the point of two rows. A Shed Blocker recovers for 1.5 s. Ticket 10.
 - **A Returner held up against his own Blocker slides around him after about 0.5 s.** That may feel slippery or fine; judge it by playing.
-- **Blockers with nobody in range walk back to their set spot** instead of leading the Returner upfield.
+- ~~Idle Blockers walk back~~ Lead blocking is now in v2 (ticket 11).
 - **Defenders who reach the landing spot early all aim at the same point and pile up.** Consider spreading their targets.
 - **Limp bodies (a falling tackler, a Pancaked Defender) pass through standing players,** because limp bodies don't collide with player capsules (ADR 0003 collision groups). This is more visible now that Pancakes exist.
 - **No test covers a Pancaked Defender ignoring a Loose Ball;** the rule is only in the code.
