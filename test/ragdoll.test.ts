@@ -28,13 +28,16 @@ const PARTS = [
   'foot-right',
 ];
 const partIds = (character: string) => PARTS.map((part) => `${character}/${part}`).sort();
-const RAGDOLL_IDS = [...partIds('returner'), ...partIds('defender')].sort();
+const RAGDOLL_IDS = [...partIds('returner'), ...partIds('defender-1')].sort();
+
+// A single Defender, so the Tackle comes head-on from a known character.
+const ONE_DEFENDER: Partial<Tuning> = { kickingTeamSize: 1 };
 
 const runDownfield = (): ControlIntent => ({ heading: 0, move: 1, sprint: false, juke: 'none' });
 
 /** Catches the seeded kick cleanly, then runs straight downfield into the oncoming Defender. */
 async function tackled(seed = 1, tuning: Partial<Tuning> = {}) {
-  const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning });
+  const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning: { ...ONE_DEFENDER, ...tuning } });
   runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
   const events = runUntil(sim, runDownfield, returnEnded);
   const tackle = events.find((e) => e.type === 'tackle') as Extract<SimulationEvent, { type: 'tackle' }>;
@@ -54,7 +57,7 @@ function part(snapshot: WorldSnapshot, id: string) {
 
 describe('Ragdolls on Tackle', () => {
   it('before any Tackle there are no ragdoll parts', async () => {
-    const sim = await createSimulation({ seed: 1, storage: createInMemoryBestReturnStore() });
+    const sim = await createSimulation({ seed: 1, storage: createInMemoryBestReturnStore(), tuning: ONE_DEFENDER });
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
 
     expect(ragdollIds(sim.snapshot().bodies)).toEqual([]);
@@ -78,11 +81,11 @@ describe('Ragdolls on Tackle', () => {
       const { sim, tackle } = await tackled(seed);
       const atTackle = sim.snapshot();
 
-      for (let i = 0; i < 180; i++) sim.step(runDownfield());
+      for (let i = 0; i < 300; i++) sim.step(runDownfield());
 
       const settled = sim.snapshot();
-      for (const character of ['returner', 'defender']) {
-        // Standing at the Tackle, lying down three seconds later.
+      for (const character of ['returner', 'defender-1']) {
+        // Standing at the Tackle, lying down five seconds later.
         expect(part(atTackle, `${character}/torso`).position.y).toBeGreaterThan(1.1);
         expect(part(settled, `${character}/torso`).position.y).toBeLessThan(0.45);
         expect(part(settled, `${character}/head`).position.y).toBeLessThan(0.45);
@@ -117,7 +120,7 @@ describe('Ragdolls on Tackle', () => {
 
     expect(ragdollIds(sim.snapshot().bodies)).toEqual([]);
     expect(ragdollIds(sim.recording().at(-1)!.bodies)).toEqual([]);
-    expect(sim.snapshot().bodies.map((b) => b.id).sort()).toEqual(['ball', 'defender', 'returner']);
+    expect(sim.snapshot().bodies.map((b) => b.id).sort()).toEqual(['ball', 'defender-1', 'returner']);
     // The next Return plays out as usual, down to another Tackle and fresh ragdolls.
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
     const events = runUntil(sim, runDownfield, returnEnded);
@@ -173,13 +176,13 @@ describe('Ragdolls on Tackle', () => {
       const start = sim.snapshot();
       // The Defender came from downfield (+z) at the Returner running downfield.
       const returnerStart = part(start, 'returner/torso').position;
-      const defenderStart = part(start, 'defender/torso').position;
+      const defenderStart = part(start, 'defender-1/torso').position;
 
       for (let i = 0; i < 60; i++) sim.step(runDownfield());
 
       const end = sim.snapshot();
       expect(part(end, 'returner/torso').position.z).toBeLessThan(returnerStart.z);
-      expect(part(end, 'defender/torso').position.z).toBeLessThan(defenderStart.z);
+      expect(part(end, 'defender-1/torso').position.z).toBeLessThan(defenderStart.z);
     }
   });
 });

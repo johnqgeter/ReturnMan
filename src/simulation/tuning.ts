@@ -4,6 +4,21 @@ export interface Range {
   readonly max: number;
 }
 
+/** A Rating's spread across a team: each player's value is drawn uniformly from mean ± spread. */
+export interface RatingSpread {
+  readonly mean: number;
+  readonly spread: number;
+}
+
+/**
+ * The Ratings a team's players are drawn from (seeded, once per simulation). Ratings are
+ * multipliers around 1: speed scales a player's top speed; strength is for Blocks.
+ */
+export interface TeamProfile {
+  readonly speed: RatingSpread;
+  readonly strength: RatingSpread;
+}
+
 /** Every gameplay tuning value lives here. Speeds in metres per second. */
 export interface Tuning {
   readonly runSpeed: number;
@@ -65,9 +80,9 @@ export interface Tuning {
   /** Contact angle (degrees between facing and the ball's incoming direction) scoring zero. */
   readonly catchMaxContactAngleDegrees: number;
   /**
-   * How much slower the Defender's top speed is than the Returner's sprint, in m/s: a sprinting
-   * Returner with a head start pulls away, anything slower gets run down. Lower it to make the
-   * Defender harder (faster); raise it to make him easier.
+   * How much slower a Defender's top speed is than the Returner's sprint, in m/s, before his speed
+   * Rating scales it: a sprinting Returner with a head start pulls away, anything slower gets run
+   * down. Lower it to make the Defenders harder (faster); raise it to make them easier.
    */
   readonly defenderSpeedBelowSprint: number;
   /**
@@ -133,6 +148,27 @@ export interface Tuning {
    * where it landed.
    */
   readonly looseBallRollDamping: number;
+  /**
+   * Players on the Kicking Team, kicker included: the kicker plus this many minus one Defenders on
+   * Lanes (a team of one is a single Defender on a Lane). 0 leaves the Kicking Team out entirely.
+   */
+  readonly kickingTeamSize: number;
+  /** Distance between neighbouring Lanes across the kick line, in yards. Raise it to spread the coverage wider. */
+  readonly laneSpacingYards: number;
+  /**
+   * Within this distance of his target (yards) a Defender pursues it fully; further away his aim
+   * blends from his Lane toward it with weight (this distance / his distance)^2, so far away he
+   * barely leaves his Lane. Raise it to make the coverage collapse sooner.
+   */
+  readonly convergeDistanceYards: number;
+  /**
+   * The kicker heads for a spot this many yards behind the target (toward his own goal), so he
+   * trails the play as a safety net; within `convergeDistanceYards` he pursues like everyone.
+   * Raise it to keep him deeper. Keep it below `convergeDistanceYards`, or he never engages.
+   */
+  readonly kickerTrailYards: number;
+  /** The default Team Profile the Kicking Team's Ratings are drawn from. */
+  readonly kickingTeamProfile: TeamProfile;
 }
 
 export const DEFAULT_TUNING: Tuning = {
@@ -169,4 +205,9 @@ export const DEFAULT_TUNING: Tuning = {
   looseBallSeconds: 3,
   looseBallReach: 0.5,
   looseBallRollDamping: 1,
+  kickingTeamSize: 11,
+  laneSpacingYards: 5,
+  convergeDistanceYards: 15,
+  kickerTrailYards: 10,
+  kickingTeamProfile: { speed: { mean: 1, spread: 0.05 }, strength: { mean: 1, spread: 0.15 } },
 };

@@ -96,7 +96,7 @@ describe('Returner movement', () => {
   });
 
   it('sprints at the tuned sprint speed on every step on the flat field', async () => {
-    const sim = await createSimulation({ seed: 1, storage: createInMemoryBestReturnStore(), defender: false });
+    const sim = await createSimulation({ seed: 1, storage: createInMemoryBestReturnStore(), tuning: { kickingTeamSize: 0 } });
     // A weave, so the run covers many headings and ground spots.
     const speeds: number[] = [];
     let from = returnerOf(sim).position;

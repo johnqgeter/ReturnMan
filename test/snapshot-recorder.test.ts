@@ -9,6 +9,8 @@ import {
 } from '../src/simulation';
 import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
 
+const BODY_IDS = ['ball', 'returner', 'kicker', ...Array.from({ length: 10 }, (_, i) => `defender-${i + 1}`)].sort();
+
 async function newSimulation(seed = 1, tuning: Partial<Tuning> = {}) {
   return createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning });
 }
@@ -26,7 +28,7 @@ describe('Snapshot recorder', () => {
     const frames = sim.recording();
     expect(frames.map((f) => f.step)).toEqual([1, 2, 3, 4, 5]);
     const latest = frames.at(-1)!;
-    expect(latest.bodies.map((b) => b.id).sort()).toEqual(['ball', 'defender', 'returner']);
+    expect(latest.bodies.map((b) => b.id).sort()).toEqual(BODY_IDS);
     expect(latest.bodies).toEqual(sim.snapshot().bodies);
   });
 
@@ -58,7 +60,7 @@ describe('Snapshot recorder', () => {
     run(sim, 240);
 
     for (const frame of sim.recording()) {
-      expect(frame.bodies.map((b) => b.id).sort()).toEqual(['ball', 'defender', 'returner']);
+      expect(frame.bodies.map((b) => b.id).sort()).toEqual(BODY_IDS);
     }
   });
 

@@ -12,10 +12,14 @@ import type { InterpolatedBody } from './interpolate';
 
 const RETURNER_COLOR = 0x1f5fbf;
 const DEFENDER_COLOR = 0xc8282d;
-const UNIFORMS: Record<string, CharacterTint> = {
-  returner: { uniform: RETURNER_COLOR, trim: 0xf2f2f2 },
-  defender: { uniform: DEFENDER_COLOR, trim: 0x222222 },
-};
+const RETURNER_TINT: CharacterTint = { uniform: RETURNER_COLOR, trim: 0xf2f2f2 };
+const DEFENDER_TINT: CharacterTint = { uniform: DEFENDER_COLOR, trim: 0x222222 };
+
+/** The Returner's tint, or the Kicking Team's for any Defender ('defender-N' or 'kicker'). */
+function tintOf(id: string): CharacterTint | undefined {
+  if (id === 'returner') return RETURNER_TINT;
+  return id === 'kicker' || id.startsWith('defender-') ? DEFENDER_TINT : undefined;
+}
 const BALL_COLOR = 0x7a3e12;
 const LANDING_MARKER_COLOR = 0xffe14d;
 const LOOSE_BALL_RING_COLOR = 0xff7a1a;
@@ -36,7 +40,7 @@ export interface Renderer {
    * model has loaded, then animated, tinted models. The renderer never reads physics.
    */
   draw(bodies: readonly InterpolatedBody[], landingMarker: Vec3 | null, context: DrawContext): void;
-  /** The visual rig of a character ('returner' or 'defender'), once the model has loaded. */
+  /** The visual rig of a character ('returner' or a Defender's ID), once the model has loaded. */
   characterView(id: string): CharacterView | undefined;
 }
 
@@ -81,7 +85,7 @@ export function createRenderer(container: HTMLElement): Renderer {
   const ballPosition = new THREE.Vector3();
 
   function characterViewFor(id: string): CharacterView | undefined {
-    const tint = UNIFORMS[id];
+    const tint = tintOf(id);
     if (!tint || !characterModel) return undefined;
     let view = views.get(id);
     if (!view) {
@@ -174,7 +178,7 @@ function createBodyMesh(id: string): THREE.Object3D {
   }
   // Placeholder capsule matching the simulation's character capsule (radius 0.35, half height 0.55).
   const group = new THREE.Group();
-  const color = id === 'returner' ? RETURNER_COLOR : id === 'defender' ? DEFENDER_COLOR : 0xcccccc;
+  const color = tintOf(id)?.uniform ?? 0xcccccc;
   const capsule = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.35, 1.1, 6, 16),
     new THREE.MeshStandardMaterial({ color }),

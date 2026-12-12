@@ -1,6 +1,6 @@
 /**
- * Player settings (mostly presentation and input; `defender` is a testing aid that rebuilds the
- * simulation with or without the Defender), their
+ * Player settings (mostly presentation and input; `defenders` is a testing aid that rebuilds the
+ * simulation with or without the Kicking Team), their
  * local-storage persistence, and the settings panel shown while the mouse is released.
  */
 export interface Settings {
@@ -8,11 +8,11 @@ export interface Settings {
   landingMarker: boolean;
   /** Multiplier on the input adapter's base mouse sensitivity. */
   mouseSensitivity: number;
-  /** Include the Defender. Off is a testing aid for trying out movement with nobody chasing. */
-  defender: boolean;
+  /** Include the Kicking Team. Off is a testing aid for trying out movement with nobody chasing. */
+  defenders: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { landingMarker: true, mouseSensitivity: 1, defender: true };
+export const DEFAULT_SETTINGS: Settings = { landingMarker: true, mouseSensitivity: 1, defenders: true };
 export const MIN_SENSITIVITY = 0.25;
 export const MAX_SENSITIVITY = 3;
 
@@ -39,7 +39,7 @@ export function loadSettings(): Settings {
       typeof saved.mouseSensitivity === 'number' && Number.isFinite(saved.mouseSensitivity)
         ? clampSensitivity(saved.mouseSensitivity)
         : DEFAULT_SETTINGS.mouseSensitivity,
-    defender: typeof saved.defender === 'boolean' ? saved.defender : DEFAULT_SETTINGS.defender,
+    defenders: typeof saved.defenders === 'boolean' ? saved.defenders : DEFAULT_SETTINGS.defenders,
   };
 }
 
@@ -106,14 +106,14 @@ export function createSettingsPanel(
   });
   sensRow.append('Mouse sensitivity ', sens, sensValue);
 
-  const defenderRow = document.createElement('label');
-  defenderRow.className = 'settings-row';
-  const defender = document.createElement('input');
-  defender.type = 'checkbox';
-  defender.checked = settings.defender;
-  defender.addEventListener('change', () => update({ defender: defender.checked }));
-  defenderRow.append(defender, ' Defender (untick to test movement alone; restarts the Return)');
+  const defendersRow = document.createElement('label');
+  defendersRow.className = 'settings-row';
+  const defenders = document.createElement('input');
+  defenders.type = 'checkbox';
+  defenders.checked = settings.defenders;
+  defenders.addEventListener('change', () => update({ defenders: defenders.checked }));
+  defendersRow.append(defenders, ' Defenders (untick to test movement alone; restarts the Return)');
 
-  panel.append(title, markerRow, sensRow, defenderRow);
+  panel.append(title, markerRow, sensRow, defendersRow);
   return { element: panel };
 }

@@ -19,11 +19,13 @@ const RADIUS = 0.35;
 const STANDING_Y = 0.92;
 /** How far two capsules may sink into each other before they count as overlapping. */
 const OVERLAP_TOLERANCE = 0.02;
-const DEFENDER_START = { x: 4, z: yardLineZ(65) };
+// A single Defender, on the one Lane down the middle.
+const ONE_DEFENDER: Partial<Tuning> = { kickingTeamSize: 1 };
+const DEFENDER_START = { x: 0, z: yardLineZ(65) };
 const DOWNFIELD: ControlIntent = { heading: 0, move: 1, sprint: false, juke: 'none' };
 
 function defenderOf(snapshot: WorldSnapshot) {
-  const body = snapshot.bodies.find((b) => b.id === 'defender');
+  const body = snapshot.bodies.find((b) => b.id === 'defender-1');
   if (!body) throw new Error('no Defender in snapshot');
   return body;
 }
@@ -57,7 +59,7 @@ function runSolid(
 describe('Solid characters', () => {
   it('after a Bump the Returner running at the recovering Defender is stopped by him', async () => {
     // A Defender jogging at 2 m/s into a Returner standing still: a light contact.
-    const tuning: Partial<Tuning> = { defenderSpeedBelowSprint: DEFAULT_TUNING.sprintSpeed - 2 };
+    const tuning: Partial<Tuning> = { ...ONE_DEFENDER, defenderSpeedBelowSprint: DEFAULT_TUNING.sprintSpeed - 2 };
     const sim = await createSimulation({ seed: 1, storage: createInMemoryBestReturnStore(), tuning });
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
     runUntil(sim, () => IDLE_INTENT, (_s, events) => events.some((e) => e.type === 'bump'), 40);
@@ -87,7 +89,7 @@ describe('Solid characters', () => {
 
   it('a head-on Tackle is measured at the full closing speed, and the capsules meet without overlapping', async () => {
     for (const seed of [1, 4, 6]) {
-      const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore() });
+      const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning: ONE_DEFENDER });
       runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
       const events: SimulationEvent[] = [];
 
@@ -111,7 +113,7 @@ describe('Solid characters', () => {
       seed: 1,
       storage: createInMemoryBestReturnStore(),
       terrain: [wall],
-      tuning: { kickDelaySeconds: 20 },
+      tuning: { ...ONE_DEFENDER, kickDelaySeconds: 20 },
     });
     const lane = { x: wallEdgeX + gap / 2, z: DEFENDER_START.z - 3 };
     // Get in line with the gap, then run straight downfield through it (the kick is still far off).

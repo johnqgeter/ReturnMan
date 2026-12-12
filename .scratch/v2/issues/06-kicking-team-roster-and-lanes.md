@@ -6,12 +6,12 @@
 
 **Status:** ready-for-agent
 
-- [ ] Tuning: `kickingTeamSize` (11, kicker included), Lane spacing, `convergeDistanceYards` (~15), the default Team Profile (Rating means and seeded spread), kicker trailing distance
-- [ ] Roster with stable IDs (e.g. `defender-1`..`defender-10`, `kicker`); everything keyed to the single `defender` id generalised (contact, ragdolls, collision groups, recorder, renderer tints/rigs, Loose Ball Recovery, Big Hit)
-- [ ] Lane behaviour: far from the target a Defender's path stays close to his Lane; within `convergeDistanceYards` he pursues fully; the blend grows smoothly between
-- [ ] The kicker trails the play as a safety net
-- [ ] Contact: every Defender can Bump; the first Tackle-strength contact makes the Tackle; only the tackler and Returner ragdoll; everyone else stops
-- [ ] Speed Ratings change top speed; strength Ratings are exposed for ticket 07
-- [ ] Settings: "Defender" checkbox becomes "Defenders" (whole Kicking Team)
-- [ ] Tests through the seam for roster IDs, Lane-then-converge paths, first-Tackle-wins, Ratings affecting speed, determinism; existing single-Defender tests adapted via `kickingTeamSize: 1` where that keeps them meaningful
-- [ ] Perf test added for an 11-Defender Return; report the numbers
+- [x] Tuning: `kickingTeamSize` (11, kicker included), Lane spacing, `convergeDistanceYards` (~15), the default Team Profile (Rating means and seeded spread), kicker trailing distance
+- [x] Roster with stable IDs (e.g. `defender-1`..`defender-10`, `kicker`); everything keyed to the single `defender` id generalised (contact, ragdolls, collision groups, recorder, renderer tints/rigs, Loose Ball Recovery, Big Hit)
+- [x] Lane behaviour: far from the target a Defender's path stays close to his Lane; within `convergeDistanceYards` he pursues fully; the blend grows smoothly between
+- [x] The kicker trails the play as a safety net
+- [x] Contact: every Defender can Bump; the first Tackle-strength contact makes the Tackle; only the tackler and Returner ragdoll; everyone else stops
+- [x] Speed Ratings change top speed; strength Ratings are exposed for ticket 07
+- [x] Settings: "Defender" checkbox becomes "Defenders" (whole Kicking Team)
+- [x] Tests through the seam for roster IDs, Lane-then-converge paths, first-Tackle-wins, Ratings affecting speed, determinism; existing single-Defender tests adapted via `kickingTeamSize: 1` where that keeps them meaningful
+- [x] Perf test added for an 11-Defender Return; report the numbers

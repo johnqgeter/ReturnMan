@@ -1,17 +1,17 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BALL_RADIUS, createBall } from './ball';
 import { carryPose, catchScore, catchZoneCentre, sweptIntoSphere } from './catching';
-import { FIELD, yardLineZ } from './field';
-import { createDefender, type Defender } from './defender';
+import { FIELD, YARD, yardLineZ } from './field';
+import { createDefender, type Defender, type DefenderSetup, type PursuitTarget } from './defender';
 import { drawKick, launchVelocity, predictLanding } from './kick';
 import { snapshotBody, type MovingBody } from './moving-body';
 import { RAGDOLL_GROUPS } from './collision-groups';
 import { createRagdoll, type Ragdoll } from './ragdoll';
-import { createRandom } from './random';
+import { between, createRandom } from './random';
 import { createSnapshotRecorder } from './recorder';
 import { CHARACTER_HALF_HEIGHT, CHARACTER_RADIUS, createReturner } from './returner';
 import { returnYards } from './scoring';
-import { DEFAULT_TUNING, type Tuning } from './tuning';
+import { DEFAULT_TUNING, type RatingSpread, type Tuning } from './tuning';
 import type {
   BestReturnStore,
   ControlIntent,
@@ -32,8 +32,10 @@ export const STEP_SECONDS = 1 / 60;
 const GRAVITY = -9.81;
 /** The kicking team's 35-yard line, measured from the Returner's own goal line. */
 const KICK_LINE_Z = yardLineZ(100 - 35);
-/** The Defender lines up on the kick line a few metres to the side of the tee. */
-const DEFENDER_START_X = 4;
+/** The kicker lines up this far behind the tee (toward his own goal), for his run-up. */
+const KICKER_START_Z = KICK_LINE_Z + 5 * YARD;
+/** Mixed into the seed for the Ratings' own random stream, so a seed's kick sequence is unchanged. */
+const RATINGS_STREAM = 0x5bd1e995;
 /**
  * Gap between two capsules' surfaces, in metres, at which the characters count as touching. It
  * must exceed the controllers' offset (0.02), where solid capsules come to rest against each other.
@@ -51,11 +53,6 @@ export interface SimulationOptions {
   readonly tuning?: Partial<Tuning>;
   /** Optional static geometry on top of the flat field. */
   readonly terrain?: readonly TerrainBlock[];
-  /**
-   * Whether the Defender takes part (default true). False leaves it out entirely, for scenarios
-   * about the Returner alone (for example, a run to the goal line that must not be tackled).
-   */
-  readonly defender?: boolean;
 }
 
 /**
@@ -68,7 +65,7 @@ export interface Simulation {
   /** Read-only view of the world after the most recent step. */
   snapshot(): WorldSnapshot;
   /**
-   * Starts the next Return (usually once the current one has ended): puts the Returner, the Defender and the
+   * Starts the next Return (usually once the current one has ended): puts the Returner, the Kicking Team and the
    * ball back at their starting spots, clears the Possession Spot and result, and returns to
    * 'waiting-for-kick'. The kick launches after the usual delay and is the next one in the seeded
    * sequence. A Tackle's ragdolls are removed and both characters get their capsules back. The
@@ -99,15 +96,11 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   const returner = createReturner(RAPIER, world, tuning);
   const tee = { x: 0, y: BALL_RADIUS, z: KICK_LINE_Z };
   const ball = createBall(RAPIER, world, tee, tuning.looseBallRollDamping);
-  const defender =
-    options.defender === false
-      ? null
-      : createDefender(RAPIER, world, tuning, { x: DEFENDER_START_X, z: KICK_LINE_Z });
+  const defenders = lineUp(tuning, options.seed).map((setup) => createDefender(RAPIER, world, tuning, setup));
   const random = createRandom(options.seed);
   // Every moving body, by stable ID. Ragdoll parts join this list on a Tackle and leave it when
   // the next Return starts.
-  const movingBodies: MovingBody[] = [returner.movingBody, ball.movingBody];
-  if (defender) movingBodies.push(defender.movingBody);
+  const movingBodies: MovingBody[] = [returner.movingBody, ball.movingBody, ...defenders.map((d) => d.movingBody)];
   const recorder = createSnapshotRecorder(
     Math.max(1, Math.round(tuning.recorderSeconds / STEP_SECONDS)),
   );
@@ -147,16 +140,17 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     events.push({ type: 'return-ended', ...result });
   }
 
-  // Whether the capsules touched after the previous step: a contact happens on first touch only.
-  let touching = false;
+  // The Defenders whose capsules touched the Returner's after the previous step: a contact happens
+  // on first touch only.
+  const touching = new Set<Defender>();
 
-  // Both characters' ragdolls after a Tackle, until the next Return starts; null otherwise.
-  let ragdolls: { returner: Ragdoll; defender: Ragdoll } | null = null;
+  // The tackler and both characters' ragdolls after a Tackle, until the next Return starts.
+  let ragdolls: { returner: Ragdoll; defender: Ragdoll; tackler: Defender } | null = null;
 
   /**
-   * On a Tackle both characters go limp (ADR 0003): each capsule is disabled where it stands (it
-   * stays in the snapshot, frozen at the Tackle spot, as the character's anchor) and a ragdoll
-   * takes over. Each ragdoll starts from the core's standing pose at its capsule, moving with the
+   * On a Tackle the Returner and the tackler go limp (ADR 0003); every other Defender just stands.
+   * Each limp capsule is disabled where it stands (it stays in the snapshot, frozen at the Tackle
+   * spot, as the character's anchor) and a ragdoll takes over. Each ragdoll starts from the core's standing pose at its capsule, moving with the
    * capsule's velocity plus the hit along `normal` (from the Defender toward the Returner).
    */
   function goLimp(defender: Defender, normal: { x: number; z: number }, contactSpeed: number) {
@@ -164,10 +158,12 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     const topple = contactSpeed * tuning.tackleTopple;
     const toppleAlongHit = { x: normal.x * topple, y: 0, z: normal.z * topple };
     const characters = [
-      { id: 'returner', capsule: returner.movingBody.body, velocity: returner.velocity(), push: transfer },
-      { id: 'defender', capsule: defender.movingBody.body, velocity: defender.velocity(), push: -transfer },
-    ] as const;
-    const [r, d] = characters.map(({ id, capsule, velocity, push }) => {
+      { character: returner, groups: RAGDOLL_GROUPS.returner, push: transfer },
+      { character: defender, groups: RAGDOLL_GROUPS.defender, push: -transfer },
+    ];
+    const [r, d] = characters.map(({ character, groups, push }) => {
+      const { id, body: capsule } = character.movingBody;
+      const velocity = character.velocity();
       const at = capsule.translation();
       const q = capsule.rotation();
       capsule.setEnabled(false);
@@ -177,12 +173,12 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         heading: 2 * Math.atan2(q.y, q.w),
         velocity: { x: velocity.x + normal.x * push, y: velocity.y, z: velocity.z + normal.z * push },
         topple: toppleAlongHit,
-        collisionGroups: RAGDOLL_GROUPS[id],
+        collisionGroups: groups,
       });
       movingBodies.push(...ragdoll.movingBodies);
       return ragdoll;
     });
-    ragdolls = { returner: r!, defender: d! };
+    ragdolls = { returner: r!, defender: d!, tackler: defender };
   }
 
   /** Removes both ragdolls and gives the characters their capsules back. */
@@ -196,12 +192,12 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       }
     }
     returner.movingBody.body.setEnabled(true);
-    defender?.movingBody.body.setEnabled(true);
+    ragdolls.tackler.movingBody.body.setEnabled(true);
     ragdolls = null;
   }
 
   /**
-   * Defender-Returner contact (ADR 0005). The characters are solid: their controllers block each
+   * One Defender's contact with the Returner (ADR 0005). The characters are solid: their controllers block each
    * other, so the capsules stop just apart and never overlap. Contact happens when the capsules
    * first come within TOUCH_DISTANCE of each other. Rapier reports no contact impulse between
    * kinematic capsules, so the strength is their closing speed along the line between their
@@ -218,8 +214,9 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     const nowTouching =
       distance <= 2 * CHARACTER_RADIUS + TOUCH_DISTANCE &&
       Math.abs(r.y - d.y) < 2 * (CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS);
-    const firstTouch = nowTouching && !touching;
-    touching = nowTouching;
+    const firstTouch = nowTouching && !touching.has(defender);
+    if (nowTouching) touching.add(defender);
+    else touching.delete(defender);
     if (!firstTouch || defender.recovering()) return;
     // Straight down the line between centres; if they coincide, push the Returner upfield.
     const normal = distance > 1e-6 ? { x: apart.x / distance, z: apart.z / distance } : { x: 0, z: -1 };
@@ -261,7 +258,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
 
   /** Who, if anyone, recovers the Loose Ball this step: the Returner first, so a tie is his. */
   function recoverLooseBall(events: SimulationEvent[]) {
-    const recoverer = [returner, defender].find((c) => c && withinReach(c.position()));
+    const recoverer = [returner, ...defenders].find((c) => withinReach(c.position()));
     if (!recoverer) {
       if (--looseBallStepsLeft <= 0) endReturn('muff', null, events);
       return;
@@ -276,6 +273,18 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     } else {
       endReturn('turnover', null, events);
     }
+  }
+
+  function live(): boolean {
+    return phase === 'ball-in-flight' || phase === 'loose-ball' || phase === 'carrying';
+  }
+
+  /** What the Kicking Team covers: the landing spot, then the ball carrier or the Loose Ball. */
+  function coverageTarget(): PursuitTarget | null {
+    if (phase === 'ball-in-flight') return { position: landingMarker!, velocity: STILL };
+    if (phase === 'carrying') return { position: returner.position(), velocity: returner.velocity() };
+    if (phase === 'loose-ball') return ball.snapshot();
+    return null;
   }
 
   function armReach(): number {
@@ -302,24 +311,17 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       }
       // Contact strength uses the velocities the characters closed in at, before this step's
       // moves: a solid character stopped by the other would otherwise clip the closing speed.
-      const closing = { returner: returner.velocity(), defender: defender?.velocity() };
+      const closing = { returner: returner.velocity(), defenders: defenders.map((d) => d.velocity()) };
       // A ragdolled character is limp: its capsule neither moves nor takes control.
       const juked = ragdolls ? null : returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
       if (juked) events.push(juked);
-      // The Defender is released by the kick and pursues while the ball is live: the ball carrier,
-      // or the ball itself while it is loose.
-      if (ragdolls) {
-        // Limp after the Tackle, like the Returner.
-      } else if (phase === 'loose-ball') {
-        defender?.pursue(ball.snapshot(), STEP_SECONDS, GRAVITY);
-      } else if (phase === 'ball-in-flight' || phase === 'carrying') {
-        defender?.pursue(
-          { position: returner.position(), velocity: returner.velocity() },
-          STEP_SECONDS,
-          GRAVITY,
-        );
-      } else {
-        defender?.stand(STEP_SECONDS, GRAVITY);
+      // The Kicking Team is released by the kick and covers it while the ball is live; once the
+      // Return ends, everyone but a limp tackler stands.
+      const target = coverageTarget();
+      for (const defender of defenders) {
+        if (defender === ragdolls?.tackler) continue;
+        if (target) defender.pursue(target, STEP_SECONDS, GRAVITY);
+        else defender.stand(STEP_SECONDS, GRAVITY);
       }
       const ballBefore = ball.snapshot().position;
       const returnerBefore = returner.position();
@@ -363,10 +365,10 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         else if (safety) endReturn('safety', safety, events);
         else if (touchdown) endReturn('touchdown', touchdown, events);
       }
-      if (phase === 'ball-in-flight' || phase === 'loose-ball' || phase === 'carrying') {
-        if (defender) resolveContact(defender, closing.returner, closing.defender!, events);
-      } else {
-        touching = false;
+      // In roster order, so if two Defenders make Tackle-strength contact on one step the first wins.
+      if (!live()) touching.clear();
+      for (let i = 0; i < defenders.length && live(); i++) {
+        resolveContact(defenders[i]!, closing.returner, closing.defenders[i]!, events);
       }
       if (ball.snapshot().state === 'held') {
         // A tackled Returner keeps the ball clutched to the chest as they go down.
@@ -395,7 +397,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     startNextReturn() {
       standUp();
       returner.reset();
-      defender?.reset();
+      for (const defender of defenders) defender.reset();
       ball.reset();
       // Move the capsules to their starting spots now, not at the next world step: the solid
       // characters' first movement queries would otherwise still find them piled up at the Tackle.
@@ -405,7 +407,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       landingMarker = null;
       possessionSpot = null;
       result = null;
-      touching = false;
+      touching.clear();
     },
     recording() {
       return recorder.frames();
@@ -414,6 +416,31 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
 }
 
 const SIDELINE_X = FIELD.width / 2;
+const STILL: Vec3 = { x: 0, y: 0, z: 0 };
+
+/**
+ * The Kicking Team's line-up: `kickingTeamSize - 1` Defenders on Lanes spaced evenly across the kick
+ * line, left (-x) to right, then the kicker behind the tee (a team of one is a single Defender on
+ * a Lane). Each player's Ratings come from the Team Profile, drawn from their own seeded stream.
+ */
+function lineUp(tuning: Tuning, seed: number): DefenderSetup[] {
+  const size = tuning.kickingTeamSize;
+  const lanes = size > 1 ? size - 1 : size;
+  const random = createRandom(seed ^ RATINGS_STREAM);
+  const rate = (rating: RatingSpread) =>
+    between(random, { min: rating.mean - rating.spread, max: rating.mean + rating.spread });
+  const profile = tuning.kickingTeamProfile;
+  const ratings = () => ({ speed: rate(profile.speed), strength: rate(profile.strength) });
+  const spacing = tuning.laneSpacingYards * YARD;
+  const team: DefenderSetup[] = Array.from({ length: lanes }, (_, i) => ({
+    id: `defender-${i + 1}`,
+    start: { x: (i - (lanes - 1) / 2) * spacing, z: KICK_LINE_Z },
+    ratings: ratings(),
+    kicker: false,
+  }));
+  if (size > 1) team.push({ id: 'kicker', start: { x: 0, z: KICKER_START_Z }, ratings: ratings(), kicker: true });
+  return team;
+}
 
 /**
  * Where the Returner went out of bounds this step, if they did: the point on the sideline where

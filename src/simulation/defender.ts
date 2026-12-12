@@ -4,24 +4,42 @@ import type { MovingBody } from './moving-body';
 import { CHARACTER_HALF_HEIGHT, CHARACTER_RADIUS } from './returner';
 import type { Tuning } from './tuning';
 import type { Vec3 } from './types';
+import { YARD } from './field';
 
 type Rapier = typeof RAPIER;
 
 const CONTROLLER_OFFSET = 0.02;
 const DEGREES = Math.PI / 180;
 
-/** What the Defender knows about the Returner when steering: where they are and how they move. */
+/** What a Defender steers for: the landing spot, the ball carrier or the Loose Ball. */
 export interface PursuitTarget {
   readonly position: Vec3;
   readonly velocity: Vec3;
 }
 
+/** A player's Ratings, drawn from his Team Profile: multipliers around 1. */
+export interface Ratings {
+  readonly speed: number;
+  readonly strength: number;
+}
+
+export interface DefenderSetup {
+  readonly id: string;
+  /** His spot on the kick line (the kicker's behind the tee). */
+  readonly start: { readonly x: number; readonly z: number };
+  readonly ratings: Ratings;
+  /** True for the kicker, who trails the play instead of running a Lane. */
+  readonly kicker: boolean;
+}
+
 export interface Defender {
   /**
-   * Moves the capsule one step toward where the Returner will be (pursuit), at top speed, unless
-   * it is recovering from a Bump, in which case it stands. Its direction of travel turns toward
-   * that aim point no faster than `tuning.defenderTurnRateDegreesPerSecond`, so a sharp cut makes
-   * it overrun. Call before the world steps.
+   * Moves the capsule one step at top speed. His aim blends from his Lane (straight upfield; the
+   * kicker's is a spot `tuning.kickerTrailYards` behind the target) toward where the target will
+   * be (pursuit), more strongly the closer he is (see `tuning.convergeDistanceYards`). Recovering
+   * from a Bump, he stands. His direction of travel turns toward the aim no faster than
+   * `tuning.defenderTurnRateDegreesPerSecond`, so a sharp cut makes him overrun. Call before the
+   * world steps.
    */
   pursue(target: PursuitTarget, stepSeconds: number, gravity: number): void;
   /** Stands still for one step (before the kick and after the Return ends). */
@@ -37,18 +55,15 @@ export interface Defender {
   /** Velocity over the most recent step, in metres per second. */
   velocity(): Vec3;
   readonly movingBody: MovingBody;
+  readonly ratings: Ratings;
 }
 
 /**
- * The Defender: a capsule moved by its own character controller (like the Returner, ADR 0003),
- * steered by the computer. It starts on the kick line at `start` and faces upfield (-z).
+ * A Defender: a capsule moved by its own character controller (like the Returner, ADR 0003),
+ * steered by the computer. He starts at `setup.start` and faces upfield (-z).
  */
-export function createDefender(
-  rapier: Rapier,
-  world: RAPIER.World,
-  tuning: Tuning,
-  start: { x: number; z: number },
-): Defender {
+export function createDefender(rapier: Rapier, world: RAPIER.World, tuning: Tuning, setup: DefenderSetup): Defender {
+  const { start, ratings } = setup;
   // Standing the controller offset clear of the ground, like the Returner's start spot.
   const home = { x: start.x, y: CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS + CONTROLLER_OFFSET, z: start.z };
   const upfield = Math.PI;
@@ -68,7 +83,9 @@ export function createDefender(
   // cast grazes the flat ground and trims the move; gravity brings the capsule down instead.
   controller.enableAutostep(tuning.maxStepHeight, CHARACTER_RADIUS / 2, false);
 
-  const topSpeed = Math.max(0, tuning.sprintSpeed - tuning.defenderSpeedBelowSprint);
+  const topSpeed = Math.max(0, tuning.sprintSpeed - tuning.defenderSpeedBelowSprint) * ratings.speed;
+  const converge = tuning.convergeDistanceYards * YARD;
+  const trail = tuning.kickerTrailYards * YARD;
   let verticalSpeed = 0;
   let grounded = false;
   let heading = upfield;
@@ -104,7 +121,7 @@ export function createDefender(
         return;
       }
       const at = body.translation();
-      // Pursuit: aim at where the Returner will be when the Defender can get there.
+      // Pursuit: aim at where the target will be when the Defender can get there.
       const lead = Math.min(tuning.defenderMaxLeadSeconds, interceptSeconds(target, at, topSpeed));
       const aim = {
         x: target.position.x + target.velocity.x * lead - at.x,
@@ -115,9 +132,16 @@ export function createDefender(
         move({ x: 0, z: 0 }, stepSeconds, gravity);
         return;
       }
-      // Turn toward the aim point, but no faster than the turn rate allows.
+      // Far from the target he keeps to his Lane; the pull toward it grows as he closes in.
+      const pull = Math.min(1, (converge / Math.hypot(target.position.x - at.x, target.position.z - at.z)) ** 2);
+      const lane = setup.kicker ? toward(at, { x: target.position.x, z: target.position.z + trail }) : UPFIELD;
+      const steer = {
+        x: (1 - pull) * lane.x + (pull * aim.x) / length,
+        z: (1 - pull) * lane.z + (pull * aim.z) / length,
+      };
+      // Turn toward the aim, but no faster than the turn rate allows.
       const maxTurn = tuning.defenderTurnRateDegreesPerSecond * DEGREES * stepSeconds;
-      const wanted = angleDifference(Math.atan2(aim.x, aim.z), heading);
+      const wanted = angleDifference(Math.atan2(steer.x, steer.z), heading);
       const travel = heading + Math.max(-maxTurn, Math.min(maxTurn, wanted));
       // Never overshoot the aim point within one step.
       const speed = Math.min(topSpeed, length / stepSeconds);
@@ -141,8 +165,17 @@ export function createDefender(
     },
     position: () => ({ ...body.translation() }),
     velocity: () => velocity,
-    movingBody: { id: 'defender', body },
+    movingBody: { id: setup.id, body },
+    ratings,
   };
+}
+
+const UPFIELD = { x: 0, z: -1 };
+
+/** Unit direction on the field plane from `from` to `to` (upfield if they coincide). */
+function toward(from: Vec3, to: { x: number; z: number }) {
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  return length < 1e-6 ? UPFIELD : { x: (to.x - from.x) / length, z: (to.z - from.z) / length };
 }
 
 /**

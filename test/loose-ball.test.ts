@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSimulation, DEFAULT_TUNING, IDLE_INTENT, STEP_SECONDS, type ControlIntent, type Tuning, type WorldSnapshot } from '../src/simulation';
+import { createSimulation, DEFAULT_TUNING, IDLE_INTENT, STEP_SECONDS, type ControlIntent, type SimulationEvent, type Tuning, type WorldSnapshot } from '../src/simulation';
 import {
   chaseTheLooseBall,
   ignoreTheBall,
@@ -12,13 +12,13 @@ import {
 } from './support/catching';
 import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
 
-async function newSimulation(seed: number, options: { tuning?: Partial<Tuning>; defender?: boolean } = {}) {
+async function newSimulation(seed: number, options: { tuning?: Partial<Tuning> } = {}) {
   return createSimulation({ seed, storage: createInMemoryBestReturnStore(), ...options });
 }
 
 describe('Loose Ball', () => {
   it('a Muff leaves the ball loose instead of ending the Return', async () => {
-    const sim = await newSimulation(1, { defender: false });
+    const sim = await newSimulation(1, { tuning: { kickingTeamSize: 0 } });
 
     const events = runUntil(sim, ignoreTheBall, muffed);
 
@@ -29,7 +29,7 @@ describe('Loose Ball', () => {
 
   it('a Loose Ball nobody recovers ends the Return as a Muff with zero Return Yards after looseBallSeconds', async () => {
     for (const seed of [1, 2, 3]) {
-      const sim = await newSimulation(seed, { defender: false, tuning: { looseBallSeconds: 2 } });
+      const sim = await newSimulation(seed, { tuning: { kickingTeamSize: 0, looseBallSeconds: 2 } });
       runUntil(sim, ignoreTheBall, muffed);
       const muffStep = sim.snapshot().step;
 
@@ -43,7 +43,7 @@ describe('Loose Ball', () => {
 
   it('a Loose Ball bounces and rolls, but soon comes to rest within reach of the scramble', async () => {
     for (const seed of [1, 2, 3]) {
-      const sim = await newSimulation(seed, { defender: false, tuning: { looseBallSeconds: 10 } });
+      const sim = await newSimulation(seed, { tuning: { kickingTeamSize: 0, looseBallSeconds: 10 } });
       runUntil(sim, ignoreTheBall, muffed);
       const landed = sim.snapshot().ball.position;
 
@@ -57,7 +57,7 @@ describe('Loose Ball', () => {
 
   it('the Returner who reaches the Loose Ball first recovers it: carrying, from the Possession Spot', async () => {
     for (const seed of [1, 2, 3]) {
-      const sim = await newSimulation(seed, { defender: false });
+      const sim = await newSimulation(seed, { tuning: { kickingTeamSize: 0 } });
 
       const events = runUntil(sim, chaseTheLooseBall(), (s) => s.phase === 'carrying' || s.phase === 'ended');
 
@@ -72,7 +72,7 @@ describe('Loose Ball', () => {
   });
 
   it('a Return after a Recovery is scored from the Possession Spot', async () => {
-    const sim = await newSimulation(2, { defender: false });
+    const sim = await newSimulation(2, { tuning: { kickingTeamSize: 0 } });
     runUntil(sim, chaseTheLooseBall(), (s) => s.phase === 'carrying');
     const { target } = throughTheSidelineAt(sim.snapshot().possessionSpot!, 12);
 
@@ -89,20 +89,22 @@ describe('Loose Ball', () => {
       const events = runUntil(sim, ignoreTheBall, returnEnded, 20);
 
       expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff', 'recovery', 'return-ended']);
-      const defender = sim.snapshot().bodies.find((b) => b.id === 'defender')!.position;
-      expect(events[2]).toEqual({ type: 'recovery', character: 'defender', spot: { x: defender.x, y: 0, z: defender.z } });
+      const recovery = events[2] as Extract<SimulationEvent, { type: 'recovery' }>;
+      expect(recovery.character).toMatch(/^(defender-\d+|kicker)$/);
+      const defender = sim.snapshot().bodies.find((b) => b.id === recovery.character)!.position;
+      expect(recovery.spot).toEqual({ x: defender.x, y: 0, z: defender.z });
       expect(events[3]).toMatchObject({ reason: 'turnover', returnYards: 0, endSpot: null });
       expect(sim.snapshot().possessionSpot).toBeNull();
     }
   });
 
   it('contact with a Returner who has not recovered the Loose Ball is a Bump, never a Tackle', async () => {
-    const sim = await newSimulation(1, { tuning: { looseBallSeconds: 10 } });
+    const sim = await newSimulation(1, { tuning: { looseBallSeconds: 10, kickingTeamSize: 1 } });
     runUntil(sim, chaseTheLooseBall(), muffed);
     // Stand in the Defender's path, a few metres short of the ball: he runs into the Returner at
     // full speed, well above a Tackle's closing speed.
     const inTheDefendersPath = (s: WorldSnapshot): ControlIntent => {
-      const d = s.bodies.find((b) => b.id === 'defender')!.position;
+      const d = s.bodies.find((b) => b.id === 'defender-1')!.position;
       const b = s.ball.position;
       const length = Math.hypot(d.x - b.x, d.z - b.z);
       const spot = { x: b.x + ((d.x - b.x) / length) * 3, z: b.z + ((d.z - b.z) / length) * 3 };
@@ -127,7 +129,7 @@ describe('Loose Ball', () => {
   });
 
   it('the next Return clears the Possession Spot from a Recovery', async () => {
-    const sim = await newSimulation(1, { defender: false });
+    const sim = await newSimulation(1, { tuning: { kickingTeamSize: 0 } });
     runUntil(sim, chaseTheLooseBall(), (s) => s.phase === 'carrying');
 
     sim.startNextReturn();

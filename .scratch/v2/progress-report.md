@@ -10,8 +10,8 @@ Updated after every ticket. Branch: `v2` (from `dev`; local commits only, nothin
 | 02 | Performance harness and F3 overlay | Done | 150a3e4 | 86 + 1 perf |
 | 03 | Solid characters, contact by touch | Done | 8a1df22 | 84 |
 | 04 | Big Hit and replay | Done | 7b2ddfc | 87 |
-| 05 | Loose Ball and Recovery | Done | (see git log) | 96 |
-| 06 | Kicking Team roster and Lanes | Not started | | |
+| 05 | Loose Ball and Recovery | Done | 7045054 | 96 |
+| 06 | Kicking Team roster and Lanes | Done | (see git log) | 104 |
 | 07 | Blockers: formation, drop-back, assignment, Hold | Not started | | |
 | 08 | Block outcomes: Hold, Shed, Pancake | Not started | | |
 
@@ -35,13 +35,19 @@ Spec: `.scratch/v2/spec.md`. ADRs 0004 (classic kickoff) and 0005 (contact by to
 
 - **05**: A Muff now starts a `loose-ball` phase. `recovery {character, spot}` either continues the Return from the Possession Spot (`catchSpot` is renamed `possessionSpot`) or ends it as a `turnover` scoring 0. A timeout is a Muff scoring 0. **Values:** `looseBallSeconds` 3. `looseBallReach` 0.5 m past the capsule, and the ball must have touched the ground first, so a bad catch can't be grabbed instantly. **Added beyond the ticket:** `looseBallRollDamping` 1, because a Loose Ball used to roll about 40 m, out of the end zone; now it stops within about 15 m. During a Loose Ball the Defender chases the ball. The Returner wins ties, and contact before a Recovery is only a Bump. **Shell cues:** an orange edge arrow, a pulsing ground ring, a two-beep sound and a 1.2 s look swing toward the ball.
 
+- **06**: The roster is `defender-1`..`defender-10`, left to right across the kick line, plus `kicker`, who starts 5 yd behind the tee. `tuning.kickingTeamSize` (11) replaces the old `defender` option, so 0 leaves out the Kicking Team; the settings checkbox is now "Defenders". **Lanes:** each Defender's aim blends straight upfield with pursuit, weighted by `min(1, (convergeDistance / distance)²)`. That is almost no pull far away and full pursuit within 15 yd. His target is the landing spot, then the ball carrier, or the Loose Ball. The kicker trails 10 yd behind the target. **Ratings** come from `kickingTeamProfile`: speed 1 ± 0.05 and strength 1 ± 0.15, as multipliers. They use a separate random stream, so the same seed still gives the same kicks. Speed scales top speed; strength is stored for Blocks. When several Defenders make contact in one step, contacts resolve in roster order. **Perf:** 11 Defenders average 0.145 ms per step, with a maximum of 1.2 ms. **Loosened tests:** ragdoll settling now waits 5 s; tuned-speed tolerance is now 1% because of a controller quirk.
+
 ## Needs you (cannot be checked by tests)
 
 - Big Hit replay: the orbit radius and speed, the slow-motion window, the hand-back to normal play, and whether 12 m/s makes Big Hits rare enough.
 - Loose Ball cues: whether they read well, and whether 3 s and 0.5 m feel fair.
+- 11 Defenders: whether the Lanes, then the convergence on the ball, look like a real kickoff, and whether they're too hard to beat without Blockers (ticket 07).
 - Press F3 in the game and check that the performance overlay shows and updates.
 
 ## Open issues and decisions made along the way
 
 - **A Loose Ball that leaves the field isn't handled yet.** With roll damping it rarely happens. In real football, a muffed kick going out of bounds gives the ball to the receiving team at that spot. Decide whether that should end the Return (and how it scores) or have the ball bounce back.
+- **Defenders who reach the landing spot early all aim at the same point and pile up.** Consider spreading their targets.
+- **A falling tackler's limp body passes through his standing teammates,** because limp bodies don't collide with standing capsules.
+- **When several Bumps land on one step, only the last shove counts.**
 - **At default tuning the Defender rarely reaches a Loose Ball in time.** This changes with 11 Defenders (ticket 06).

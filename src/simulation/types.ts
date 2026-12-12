@@ -80,9 +80,10 @@ export interface WorldSnapshot {
   readonly step: number;
   readonly phase: ReturnPhase;
   /**
-   * Every moving body by stable ID: the Returner ('returner'), the ball ('ball') and the Defender
-   * ('defender'). From a Tackle until the next Return starts, each character is also a ragdoll
-   * (ADR 0003) whose parts appear as '<character>/<part>': head, torso, pelvis,
+   * Every moving body by stable ID: the Returner ('returner'), the ball ('ball') and the Kicking
+   * Team: the Defenders on Lanes ('defender-1' and up, left to right across the field) and the
+   * kicker ('kicker'). From a Tackle until the next Return starts, the Returner and the tackler are
+   * also ragdolls (ADR 0003) whose parts appear as '<character>/<part>': head, torso, pelvis,
    * upper-arm-left/right, lower-arm-left/right, hand-left/right, upper-leg-left/right,
    * lower-leg-left/right and foot-left/right. Meanwhile the character's own body stays listed,
    * frozen where the Tackle happened (its capsule no longer moves or collides): an anchor for the

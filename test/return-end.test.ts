@@ -7,7 +7,7 @@ const SIDELINE_X = FIELD.width / 2;
 
 // These scenarios are about the Returner's own end spots, so no Defender gets in the way.
 async function caughtCleanly(seed: number, tuning: Partial<Tuning> = {}) {
-  const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning, defender: false });
+  const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning: { kickingTeamSize: 0, ...tuning } });
   runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
   return { sim, catchSpot: sim.snapshot().possessionSpot! };
 }
@@ -126,7 +126,7 @@ describe('Best Return', () => {
 
   it('a Return that beats it becomes the best and is saved, so a later session reads it back', async () => {
     const storage = createInMemoryBestReturnStore(10);
-    const sim = await createSimulation({ seed: 2, storage, defender: false });
+    const sim = await createSimulation({ seed: 2, storage, tuning: { kickingTeamSize: 0 } });
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
     const { target } = throughTheSidelineAt(sim.snapshot().possessionSpot!, 12);
 
@@ -141,7 +141,7 @@ describe('Best Return', () => {
 
   it('a Return that does not beat it leaves it alone and saves nothing', async () => {
     const storage = createInMemoryBestReturnStore(20);
-    const sim = await createSimulation({ seed: 2, storage, defender: false });
+    const sim = await createSimulation({ seed: 2, storage, tuning: { kickingTeamSize: 0 } });
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
     const { target } = throughTheSidelineAt(sim.snapshot().possessionSpot!, 12);
 
@@ -154,7 +154,7 @@ describe('Best Return', () => {
 
   it('a Muff is the best while nothing better has finished, and a later Return can beat it', async () => {
     const storage = createInMemoryBestReturnStore();
-    const sim = await createSimulation({ seed: 2, storage, defender: false });
+    const sim = await createSimulation({ seed: 2, storage, tuning: { kickingTeamSize: 0 } });
     runUntil(sim, ignoreTheBall, returnEnded);
     expect(sim.snapshot().bestReturn).toBe(0);
 

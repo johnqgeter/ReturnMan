@@ -23,7 +23,7 @@ async function boot() {
     createSimulation({
       seed: Math.floor(Math.random() * 2 ** 31),
       storage: createLocalStorageBestReturnStore(),
-      defender: settings.defender,
+      tuning: settings.defenders ? {} : { kickingTeamSize: 0 },
     });
   let simulation = await newSimulation();
   const renderer = createRenderer(document.body);
@@ -44,11 +44,11 @@ async function boot() {
   });
   input.setSensitivity(settings.mouseSensitivity);
   const settingsPanel = createSettingsPanel(settings, (next) => {
-    const defenderChanged = next.defender !== settings.defender;
+    const defendersChanged = next.defenders !== settings.defenders;
     settings = next;
     input.setSensitivity(settings.mouseSensitivity);
-    // Toggling the Defender rebuilds the simulation with a fresh Return (testing aid).
-    if (defenderChanged) {
+    // Toggling the Defenders rebuilds the simulation with a fresh Return (testing aid).
+    if (defendersChanged) {
       void newSimulation().then((rebuilt) => {
         simulation = rebuilt;
         pendingTackle = null;
