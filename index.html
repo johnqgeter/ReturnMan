@@ -31,6 +31,11 @@
       #hud .hud-yards { font-size: 24px; }
       #hud .hud-best { font-size: 17px; opacity: 0.9; }
       #hud .hud-prompt { margin-top: 8px; font-size: 15px; font-weight: 400; opacity: 0.85; }
+      #perf {
+        position: fixed; top: 8px; left: 8px; padding: 6px 10px; white-space: pre; pointer-events: none;
+        color: #fff; font: 13px/1.4 ui-monospace, monospace; background: rgba(0, 0, 0, 0.6); border-radius: 6px;
+      }
+      #perf[hidden] { display: none; }
     </style>
   </head>
   <body>

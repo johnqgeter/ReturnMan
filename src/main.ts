@@ -4,6 +4,7 @@ import { createHud } from './shell/hud';
 import { createInputAdapter } from './shell/input';
 import { interpolateBodies } from './shell/interpolate';
 import { createLocalStorageBestReturnStore } from './shell/local-storage-best-return-store';
+import { createPerfOverlay } from './shell/perf-overlay';
 import { createRenderer } from './shell/renderer';
 import { createSettingsPanel, loadSettings } from './shell/settings';
 
@@ -26,6 +27,7 @@ async function boot() {
   const renderer = createRenderer(document.body);
   const cameraRig = createCameraRig();
   const hud = createHud(document.body);
+  const perfOverlay = createPerfOverlay(document.body);
   // Losing pointer lock (Esc, or the browser releasing it) after play has begun opens settings.
   // Clicking outside the panel re-locks; clicks inside it stay in the panel.
   let hasPlayed = false;
@@ -64,6 +66,7 @@ async function boot() {
     if (input.isLocked()) {
       accumulator += Math.min((now - lastTime) / 1000, MAX_STEPS_PER_FRAME * STEP_SECONDS);
     }
+    const frameMs = now - lastTime;
     lastTime = now;
     // A next-kick request counts only once the Return has ended; earlier ones are dropped.
     if (input.takeNextReturnRequest() && current.phase === 'ended') {
@@ -71,8 +74,13 @@ async function boot() {
       current = simulation.snapshot();
       previous = current;
     }
+    let stepMs = 0;
+    let steps = 0;
     while (accumulator >= STEP_SECONDS) {
+      const stepStart = performance.now();
       simulation.step(input.intent());
+      stepMs += performance.now() - stepStart;
+      steps++;
       previous = current;
       current = simulation.snapshot();
       accumulator -= STEP_SECONDS;
@@ -93,6 +101,7 @@ async function boot() {
       time: (previous.step + (current.step - previous.step) * alpha) * STEP_SECONDS,
     });
     hud.update(current);
+    perfOverlay.frame(frameMs, stepMs, steps);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] `npm run test:perf` runs a separate Vitest config over `test/perf/`; `npm test` does not include it
-- [ ] A baseline perf test runs full Returns (current 1-on-1, with a Tackle and ragdolls) and asserts average step time under 4 ms; reports the measured numbers
-- [ ] The perf helpers are written so later tickets can add 11-on-11 scenarios by passing different options
+- [x] `npm run test:perf` runs a separate Vitest config over `test/perf/`; `npm test` does not include it
+- [x] A baseline perf test runs full Returns (current 1-on-1, with a Tackle and ragdolls) and asserts average step time under 4 ms; reports the measured numbers
+- [x] The perf helpers are written so later tickets can add 11-on-11 scenarios by passing different options
 - [ ] F3 toggles an overlay showing frames per second, frame time and simulation step time (shell only)
-- [ ] `AGENTS.md` Development section lists `npm run test:perf`
+- [x] `AGENTS.md` Development section lists `npm run test:perf`

@@ -16,6 +16,7 @@ Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain
 
 - `npm run dev`: Vite dev server (play in a desktop browser; click to capture the mouse).
 - `npm test`: Vitest, run in Node with real Rapier physics.
+- `npm run test:perf`: perf tests in `test/perf/` (separate Vitest config, `vitest.perf.config.ts`); fails if the average simulation step exceeds 4 ms and prints the measured times. Not part of `npm test`. In the browser, F3 toggles a performance overlay.
 - `npm run typecheck`: `tsc --noEmit`.
 - `npm run build`: typecheck plus production build into `dist/`.
 
