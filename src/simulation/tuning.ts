@@ -189,6 +189,26 @@ export interface Tuning {
   readonly blockerEngageYards: number;
   /** How long a Hold keeps a Blocker and his Defender locked, in seconds. Raise it to keep Defenders out of the chase longer. */
   readonly blockHoldSeconds: number;
+  /**
+   * Chance (0 to 1) that a Block between equally strong players is a Shed; a Hold is whatever
+   * Shed and Pancake leave. Raise it to let more Defenders break free.
+   */
+  readonly blockShedOdds: number;
+  /** Chance (0 to 1) that a Block between equally strong players is a Pancake. Raise it for more Pancakes. */
+  readonly blockPancakeOdds: number;
+  /**
+   * How strongly the strength Ratings shift a Block's odds: the Shed odds are multiplied by
+   * (Defender strength / Blocker strength) to this power, the Pancake odds by its inverse. 0 ignores
+   * the Ratings; raise it to make matchups matter more.
+   */
+  readonly blockStrengthWeight: number;
+  /** How long a Shed Defender struggles in the Block before he breaks free, in seconds. Raise it to slow Sheds down. */
+  readonly blockShedSeconds: number;
+  /**
+   * How hard a Pancake hits the Defender, in m/s along the Block (from Blocker to Defender): his
+   * ragdoll is pushed and toppled as by a Tackle this strong. Raise it to throw him further.
+   */
+  readonly pancakeHitSpeed: number;
   /** The default Team Profile the Blockers' Ratings are drawn from. */
   readonly returnTeamProfile: TeamProfile;
 }
@@ -241,5 +261,10 @@ export const DEFAULT_TUNING: Tuning = {
   blockerSpeed: 7,
   blockerEngageYards: 12,
   blockHoldSeconds: 2.5,
+  blockShedOdds: 0.25,
+  blockPancakeOdds: 0.05,
+  blockStrengthWeight: 2,
+  blockShedSeconds: 0.6,
+  pancakeHitSpeed: 6,
   returnTeamProfile: { speed: { mean: 1, spread: 0.05 }, strength: { mean: 1, spread: 0.15 } },
 };

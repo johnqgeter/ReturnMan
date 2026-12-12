@@ -84,10 +84,11 @@ export interface WorldSnapshot {
    * Team: the Defenders on Lanes ('defender-1' and up, left to right across the field) and the
    * kicker ('kicker'), and the Blockers ('blocker-1' and up: the front row left to right, then the
    * back row). From a Tackle until the next Return starts, the Returner and the tackler are
-   * also ragdolls (ADR 0003) whose parts appear as '<character>/<part>': head, torso, pelvis,
+   * also ragdolls (ADR 0003), as is each Pancaked Defender from his Pancake; the parts appear as
+   * '<character>/<part>': head, torso, pelvis,
    * upper-arm-left/right, lower-arm-left/right, hand-left/right, upper-leg-left/right,
    * lower-leg-left/right and foot-left/right. Meanwhile the character's own body stays listed,
-   * frozen where the Tackle happened (its capsule no longer moves or collides): an anchor for the
+   * frozen where he went limp (its capsule no longer moves or collides): an anchor for the
    * camera, not the character's pose. The parts start from a standing pose, not the animated one.
    */
   readonly bodies: readonly BodySnapshot[];
@@ -119,10 +120,12 @@ export interface WorldSnapshot {
 }
 
 /**
- * How a Block ends. Every Block is a Hold for now: the pair stays locked for
- * `tuning.blockHoldSeconds`, the Defender out of the chase, then he resumes pursuit.
+ * How a Block ends, decided as it starts by a seeded contest of the players' strength Ratings.
+ * 'hold': the pair stays locked for `tuning.blockHoldSeconds`, the Defender out of the chase, then
+ * he resumes pursuit. 'shed': the Defender struggles for `tuning.blockShedSeconds`, then breaks free
+ * and resumes pursuit. 'pancake': the Defender is knocked flat at once, a ragdoll out of the Return.
  */
-export type BlockOutcome = 'hold';
+export type BlockOutcome = 'hold' | 'shed' | 'pancake';
 
 export interface BlockSnapshot {
   readonly blocker: BodyId;
@@ -237,6 +240,24 @@ export interface BlockEvent extends BlockSnapshot {
   readonly type: 'block';
 }
 
+/** A Shed Defender broke free of his Block and resumes pursuit. */
+export interface ShedEvent {
+  readonly type: 'shed';
+  readonly blocker: BodyId;
+  readonly defender: BodyId;
+}
+
+/**
+ * A Pancake: right after its 'block' event, the Defender goes limp as a proxy ragdoll (ADR 0003),
+ * his parts in the snapshot as '<defender>/<part>' until the next Return starts. He is out of the
+ * Return: no pursuit, contact or Recovery. A Pancake is never a Big Hit.
+ */
+export interface PancakeEvent {
+  readonly type: 'pancake';
+  readonly blocker: BodyId;
+  readonly defender: BodyId;
+}
+
 /** The Return is over; the phase is now 'ended' until the next Return is started. */
 export interface ReturnEndedEvent extends ReturnResult {
   readonly type: 'return-ended';
@@ -253,6 +274,8 @@ export type SimulationEvent =
   | TackleEvent
   | BigHitEvent
   | BlockEvent
+  | ShedEvent
+  | PancakeEvent
   | ReturnEndedEvent;
 
 /** Port for persisting the best Return across sessions. */

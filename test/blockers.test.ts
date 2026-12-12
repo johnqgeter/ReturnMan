@@ -15,6 +15,8 @@ import { approachTheBall, ignoreTheBall, returnerOf, runToward, runUntil } from 
 import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
 
 const BLOCKERS = Array.from({ length: 10 }, (_, i) => `blocker-${i + 1}`);
+/** Every Block a Hold. */
+const ONLY_HOLDS: Partial<Tuning> = { blockShedOdds: 0, blockPancakeOdds: 0 };
 const RUN_DOWNFIELD: ControlIntent = { heading: 0, move: 1, sprint: false, juke: 'none' };
 
 async function newSimulation(seed = 1, tuning: Partial<Tuning> = {}) {
@@ -87,7 +89,7 @@ const catchThenStand = () => {
 describe('Blocker assignment', () => {
   it('each Blocker takes the nearest Defender nobody is blocking', async () => {
     // Defenders on three Lanes (-5, 0 and +5 yards) and the kicker; Blockers at -4 and +4 yards.
-    const sim = await newSimulation(1, { kickingTeamSize: 4, blockerCount: 2, kickLateralSpreadYards: 0 });
+    const sim = await newSimulation(1, { ...ONLY_HOLDS, kickingTeamSize: 4, blockerCount: 2, kickLateralSpreadYards: 0 });
 
     const events = runUntil(sim, catchThenStand(), (_s, e) => blocksIn(e).length >= 2);
 
@@ -118,7 +120,7 @@ describe('Blocker assignment', () => {
 
 describe('Hold', () => {
   it('locks a Defender with his Blocker for the Hold, out of the chase, then he resumes pursuit', async () => {
-    const sim = await newSimulation(1, { kickingTeamSize: 1, blockerCount: 1 });
+    const sim = await newSimulation(1, { ...ONLY_HOLDS, kickingTeamSize: 1, blockerCount: 1 });
     const control = catchThenStand();
     runUntil(sim, control, (_s, e) => blocksIn(e).length > 0);
     const locked = sim.snapshot();
@@ -141,6 +143,104 @@ describe('Hold', () => {
     expect(after.some((e) => e.type === 'tackle')).toBe(true);
     expect(blocksIn(after)).toEqual([]);
   });
+});
+
+describe('Shed', () => {
+  it('a Shed Defender struggles briefly, breaks free and resumes pursuit', async () => {
+    const sim = await newSimulation(1, { kickingTeamSize: 1, blockerCount: 1, blockShedOdds: 1, blockPancakeOdds: 0 });
+    const control = catchThenStand();
+    runUntil(sim, control, (_s, e) => blocksIn(e).length > 0);
+    expect(sim.snapshot().blocks).toEqual([{ blocker: 'blocker-1', defender: 'defender-1', outcome: 'shed' }]);
+
+    const struggle: SimulationEvent[] = [];
+    for (let i = 0; i < Math.round(DEFAULT_TUNING.blockShedSeconds / STEP_SECONDS); i++) {
+      struggle.push(...sim.step(control(sim.snapshot())));
+    }
+    expect(struggle.filter((e) => e.type === 'shed')).toEqual([{ type: 'shed', blocker: 'blocker-1', defender: 'defender-1' }]);
+    expect(sim.snapshot().blocks).toEqual([]);
+    expect(DEFAULT_TUNING.blockShedSeconds).toBeLessThan(DEFAULT_TUNING.blockHoldSeconds);
+
+    const after = runUntil(sim, control, (s) => s.phase === 'ended', 20);
+    expect(after.some((e) => e.type === 'tackle')).toBe(true);
+  });
+});
+
+const PARTS = ['head', 'torso', 'pelvis', 'upper-arm-left', 'lower-arm-left', 'hand-left', 'upper-arm-right', 'lower-arm-right',
+  'hand-right', 'upper-leg-left', 'lower-leg-left', 'foot-left', 'upper-leg-right', 'lower-leg-right', 'foot-right'];
+const ragdollIds = (ids: readonly string[]) => ids.filter((id) => id.includes('/')).sort();
+
+describe('Pancake', () => {
+  it('knocks the Defender flat as a ragdoll, out of the Return, never a Big Hit, until the next Return', async () => {
+    const sim = await newSimulation(1, { kickingTeamSize: 1, blockerCount: 1, blockPancakeOdds: 1 });
+    const control = catchThenStand();
+    const events = runUntil(sim, control, (_s, e) => blocksIn(e).length > 0);
+    expect(events.slice(-2)).toEqual([
+      { type: 'block', blocker: 'blocker-1', defender: 'defender-1', outcome: 'pancake' },
+      { type: 'pancake', blocker: 'blocker-1', defender: 'defender-1' },
+    ]);
+    const parts = PARTS.map((part) => `defender-1/${part}`).sort();
+    expect(ragdollIds(sim.snapshot().bodies.map((b) => b.id))).toEqual(parts);
+    expect(sim.snapshot().blocks).toEqual([]);
+
+    // He never gets up: his capsule stays where he went down and the Return plays on without him.
+    const down = at(sim.snapshot(), 'defender-1');
+    const until = sim.snapshot().step + 5 / STEP_SECONDS;
+    const later = runUntil(sim, control, (s) => s.phase === 'ended' || s.step >= until);
+    expect(at(sim.snapshot(), 'defender-1')).toEqual(down);
+    expect(later.filter((e) => ['tackle', 'big-hit', 'bump', 'block', 'recovery'].includes(e.type))).toEqual([]);
+    expect(sim.snapshot().result).toBeNull();
+    expect(ragdollIds(sim.recording().at(-1)!.bodies.map((b) => b.id))).toEqual(parts);
+
+    sim.startNextReturn();
+    sim.step(IDLE_INTENT);
+    expect(ragdollIds(sim.snapshot().bodies.map((b) => b.id))).toEqual([]);
+    // Back on his feet, he covers the next kick.
+    const next = runUntil(sim, () => IDLE_INTENT, (s) => s.landingMarker !== null);
+    const start = at(sim.snapshot(), 'defender-1');
+    sim.step(IDLE_INTENT);
+    expect(at(sim.snapshot(), 'defender-1').z).toBeLessThan(start.z);
+    expect(next.some((e) => e.type === 'pancake')).toBe(false);
+  });
+});
+
+/** How the Blocks of `returns` seeded 11-on-11 Returns ended, as fractions of all Blocks. */
+async function outcomeFrequencies(tuning: Partial<Tuning>, returns: number) {
+  const sim = await newSimulation(1, tuning);
+  const outcomes: string[] = [];
+  for (let r = 0; r < returns; r++) {
+    const approach = approachTheBall();
+    const events = runUntil(sim, (s) => (s.phase === 'carrying' ? RUN_DOWNFIELD : approach(s)), (s) => s.phase === 'ended', 40);
+    outcomes.push(...blocksIn(events).map((b) => b.outcome));
+    sim.startNextReturn();
+  }
+  const share = (outcome: string) => outcomes.filter((o) => o === outcome).length / outcomes.length;
+  return { blocks: outcomes.length, hold: share('hold'), shed: share('shed'), pancake: share('pancake') };
+}
+
+/** Every player equally strong, so each Block's odds are the base odds. */
+const EVEN = { speed: { mean: 1, spread: 0.05 }, strength: { mean: 1, spread: 0 } };
+
+describe('Block outcomes', () => {
+  it('over many seeded Blocks, Holds, Sheds and Pancakes come up at the tuned odds', async () => {
+    const f = await outcomeFrequencies({ kickingTeamProfile: EVEN, returnTeamProfile: EVEN }, 40);
+    const { blockShedOdds, blockPancakeOdds } = DEFAULT_TUNING;
+    // Within about three standard deviations of the binomial count.
+    const within = (share: number, odds: number) => expect(Math.abs(share - odds)).toBeLessThan(3 * Math.sqrt((odds * (1 - odds)) / f.blocks));
+    expect(f.blocks).toBeGreaterThan(250);
+    within(f.shed, blockShedOdds);
+    within(f.pancake, blockPancakeOdds);
+    within(f.hold, 1 - blockShedOdds - blockPancakeOdds);
+  }, 30_000);
+
+  it('stronger Defenders Shed more and are Pancaked less', async () => {
+    const against = (strength: number) =>
+      outcomeFrequencies({ kickingTeamProfile: { ...EVEN, strength: { mean: strength, spread: 0 } }, returnTeamProfile: EVEN }, 20);
+    const strong = await against(1.4);
+    const weak = await against(0.7);
+
+    expect(strong.shed).toBeGreaterThan(weak.shed + 0.2);
+    expect(strong.pancake).toBeLessThan(weak.pancake);
+  }, 30_000);
 });
 
 describe('Blockers and the Returner', () => {

@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Tuning: base odds for Hold/Shed/Pancake, how strength Ratings shift them, Shed struggle time
-- [ ] Events for Shed and Pancake; a Shed Defender resumes pursuit; a Pancaked Defender becomes a proxy ragdoll (ADR 0003) recorded by stable ID and is out of the Return
-- [ ] Pancakes never trigger a Big Hit or replay
-- [ ] Tests through the seam: outcome frequencies over many seeded Blocks match the tuned odds within tolerance; stronger Defenders Shed more; Pancake ragdoll parts recorded; Shed Defender pursues again; determinism
-- [ ] Perf stress test with many Pancakes (raised odds); report numbers; if over the 4 ms budget, report it and propose the knob (odds or a ragdoll cap) rather than silently degrading
+- [x] Tuning: base odds for Hold/Shed/Pancake, how strength Ratings shift them, Shed struggle time
+- [x] Events for Shed and Pancake; a Shed Defender resumes pursuit; a Pancaked Defender becomes a proxy ragdoll (ADR 0003) recorded by stable ID and is out of the Return
+- [x] Pancakes never trigger a Big Hit or replay
+- [x] Tests through the seam: outcome frequencies over many seeded Blocks match the tuned odds within tolerance; stronger Defenders Shed more; Pancake ragdoll parts recorded; Shed Defender pursues again; determinism
+- [x] Perf stress test with many Pancakes (raised odds); report numbers; if over the 4 ms budget, report it and propose the knob (odds or a ragdoll cap) rather than silently degrading

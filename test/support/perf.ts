@@ -21,6 +21,8 @@ export interface StepTimes {
   readonly maxMs: number;
   /** How each measured Return ended, to check the scenario played out as intended. */
   readonly endReasons: readonly ReturnEndReason[];
+  /** The most ragdolls in the world at once (each has 15 parts, IDs '<character>/<part>'). */
+  readonly peakRagdolls: number;
 }
 
 /** Catches the kick, then runs straight downfield into the coverage. */
@@ -38,6 +40,7 @@ export async function measureReturns(options: Omit<SimulationOptions, 'storage'>
   const control = catchAndRun(approachTheBall());
   const times: number[] = [];
   const endReasons: ReturnEndReason[] = [];
+  let peakRagdollParts = 0;
 
   for (let r = 0; r <= returns; r++) {
     const measured = r > 0;
@@ -49,7 +52,9 @@ export async function measureReturns(options: Omit<SimulationOptions, 'storage'>
       const start = performance.now();
       sim.step(intent);
       if (measured) times.push(performance.now() - start);
-      if (sim.snapshot().phase === 'ended') settleSteps--;
+      const after = sim.snapshot();
+      peakRagdollParts = Math.max(peakRagdollParts, after.bodies.filter((b) => b.id.includes('/')).length);
+      if (after.phase === 'ended') settleSteps--;
     }
     if (measured) endReasons.push(sim.snapshot().result!.reason);
     sim.startNextReturn();
@@ -60,5 +65,6 @@ export async function measureReturns(options: Omit<SimulationOptions, 'storage'>
     averageMs: times.reduce((sum, t) => sum + t, 0) / times.length,
     maxMs: Math.max(...times),
     endReasons,
+    peakRagdolls: peakRagdollParts / 15,
   };
 }

@@ -39,6 +39,8 @@ const KICKER_START_Z = KICK_LINE_Z + 5 * YARD;
 /** Mixed into the seed for the Ratings' own random streams, so a seed's kick sequence is unchanged. */
 const RATINGS_STREAM = 0x5bd1e995;
 const BLOCKER_RATINGS_STREAM = 0x27d4eb2f;
+/** Mixed into the seed for the Block contests' own stream, so Blocks never shift the kick sequence. */
+const BLOCK_CONTEST_STREAM = 0x165667b1;
 /**
  * Gap between two capsules' surfaces, in metres, at which the characters count as touching. It
  * must exceed the controllers' offset (0.02), where solid capsules come to rest against each other.
@@ -71,8 +73,8 @@ export interface Simulation {
    * Starts the next Return (usually once the current one has ended): puts the Returner, the Kicking Team and the
    * ball back at their starting spots, clears the Possession Spot and result, and returns to
    * 'waiting-for-kick'. The kick launches after the usual delay and is the next one in the seeded
-   * sequence. A Tackle's ragdolls are removed and both characters get their capsules back. The
-   * snapshot recorder keeps rolling across Returns.
+   * sequence. Every ragdoll (a Tackle's and the Pancakes') is removed and each limp character gets
+   * his capsule back. The snapshot recorder keeps rolling across Returns.
    */
   startNextReturn(): void;
   /**
@@ -102,6 +104,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   const defenders = lineUp(tuning, options.seed).map((setup) => createDefender(RAPIER, world, tuning, setup));
   const blockers = formation(tuning, options.seed).map((setup) => createBlocker(RAPIER, world, tuning, setup));
   const random = createRandom(options.seed);
+  const blockContest = createRandom(options.seed ^ BLOCK_CONTEST_STREAM);
   // Every moving body, by stable ID. Ragdoll parts join this list on a Tackle and leave it when
   // the next Return starts.
   const movingBodies: MovingBody[] = [
@@ -153,56 +156,63 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   // on first touch only.
   const touching = new Set<Defender>();
 
-  // The tackler and both characters' ragdolls after a Tackle, until the next Return starts.
-  let ragdolls: { returner: Ragdoll; defender: Ragdoll; tackler: Defender } | null = null;
+  // The tackler and the Returner's ragdoll after a Tackle, until the next Return starts.
+  let ragdolls: { returner: Ragdoll; tackler: Defender } | null = null;
+  // Every limp character's capsule and ragdoll (Tackle and Pancakes), until the next Return starts.
+  const limp: { capsule: RAPIER.RigidBody; ragdoll: Ragdoll }[] = [];
+  // The Pancaked Defenders: out of the Return.
+  const pancaked = new Set<Defender>();
+  const down = (defender: Defender) => defender === ragdolls?.tackler || pancaked.has(defender);
 
   /**
-   * On a Tackle the Returner and the tackler go limp (ADR 0003); every other Defender just stands.
-   * Each limp capsule is disabled where it stands (it stays in the snapshot, frozen at the Tackle
-   * spot, as the character's anchor) and a ragdoll takes over. Each ragdoll starts from the core's standing pose at its capsule, moving with the
-   * capsule's velocity plus the hit along `normal` (from the Defender toward the Returner).
+   * A character goes limp (ADR 0003): his capsule is disabled where it stands (it stays in the
+   * snapshot, frozen, as the character's anchor) and a ragdoll takes over, starting from the core's
+   * standing pose at the capsule, moving with the capsule's velocity plus `push` along `normal`
+   * and toppling along it by `topple`.
    */
-  function goLimp(defender: Defender, normal: { x: number; z: number }, contactSpeed: number) {
-    const transfer = contactSpeed * tuning.tackleMomentumTransfer;
-    const topple = contactSpeed * tuning.tackleTopple;
-    const toppleAlongHit = { x: normal.x * topple, y: 0, z: normal.z * topple };
-    const characters = [
-      { character: returner, groups: RAGDOLL_GROUPS.returner, push: transfer },
-      { character: defender, groups: RAGDOLL_GROUPS.defender, push: -transfer },
-    ];
-    const [r, d] = characters.map(({ character, groups, push }) => {
-      const { id, body: capsule } = character.movingBody;
-      const velocity = character.velocity();
-      const at = capsule.translation();
-      const q = capsule.rotation();
-      capsule.setEnabled(false);
-      const ragdoll = createRagdoll(RAPIER, world, {
-        character: id,
-        feet: { x: at.x, y: at.y - (CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS), z: at.z },
-        heading: 2 * Math.atan2(q.y, q.w),
-        velocity: { x: velocity.x + normal.x * push, y: velocity.y, z: velocity.z + normal.z * push },
-        topple: toppleAlongHit,
-        collisionGroups: groups,
-      });
-      movingBodies.push(...ragdoll.movingBodies);
-      return ragdoll;
+  function goLimp(character: { movingBody: MovingBody; velocity(): Vec3 }, groups: number, normal: { x: number; z: number }, push: number, topple: number): Ragdoll {
+    const { id, body: capsule } = character.movingBody;
+    const velocity = character.velocity();
+    const at = capsule.translation();
+    const q = capsule.rotation();
+    capsule.setEnabled(false);
+    const ragdoll = createRagdoll(RAPIER, world, {
+      character: id,
+      feet: { x: at.x, y: at.y - (CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS), z: at.z },
+      heading: 2 * Math.atan2(q.y, q.w),
+      velocity: { x: velocity.x + normal.x * push, y: velocity.y, z: velocity.z + normal.z * push },
+      topple: { x: normal.x * topple, y: 0, z: normal.z * topple },
+      collisionGroups: groups,
     });
-    ragdolls = { returner: r!, defender: d!, tackler: defender };
+    movingBodies.push(...ragdoll.movingBodies);
+    limp.push({ capsule, ragdoll });
+    return ragdoll;
   }
 
-  /** Removes both ragdolls and gives the characters their capsules back. */
+  /**
+   * On a Tackle the Returner and the tackler go limp, hit along `normal` (from the Defender toward
+   * the Returner); every other Defender just stands.
+   */
+  function tackleLimp(defender: Defender, normal: { x: number; z: number }, contactSpeed: number) {
+    const transfer = contactSpeed * tuning.tackleMomentumTransfer;
+    const topple = contactSpeed * tuning.tackleTopple;
+    ragdolls = { returner: goLimp(returner, RAGDOLL_GROUPS.returner, normal, transfer, topple), tackler: defender };
+    goLimp(defender, RAGDOLL_GROUPS.defender, normal, -transfer, topple);
+  }
+
+  /** Removes every ragdoll and gives the characters their capsules back. */
   function standUp() {
-    if (!ragdolls) return;
-    for (const ragdoll of [ragdolls.returner, ragdolls.defender]) {
-      const parts = new Set(ragdoll.movingBodies);
-      ragdoll.remove();
-      for (let i = movingBodies.length - 1; i >= 0; i--) {
-        if (parts.has(movingBodies[i]!)) movingBodies.splice(i, 1);
-      }
+    const parts = new Set(limp.flatMap(({ ragdoll }) => ragdoll.movingBodies));
+    for (let i = movingBodies.length - 1; i >= 0; i--) {
+      if (parts.has(movingBodies[i]!)) movingBodies.splice(i, 1);
     }
-    returner.movingBody.body.setEnabled(true);
-    ragdolls.tackler.movingBody.body.setEnabled(true);
+    for (const { capsule, ragdoll } of limp) {
+      ragdoll.remove();
+      capsule.setEnabled(true);
+    }
+    limp.length = 0;
     ragdolls = null;
+    pancaked.clear();
   }
 
   /**
@@ -225,7 +235,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     if (nowTouching) touching.add(defender);
     else touching.delete(defender);
     // A held Defender is out of the chase: still solid, but his contact counts for nothing.
-    if (!firstTouch || defender.recovering() || held(defender)) return;
+    if (!firstTouch || defender.recovering() || held(defender) || pancaked.has(defender)) return;
     // Straight down the line between centres; if they coincide, push the Returner upfield.
     const normal = distance > 1e-6 ? { x: apart.x / distance, z: apart.z / distance } : { x: 0, z: -1 };
     const contactSpeed = Math.max(0, (vd.x - vr.x) * normal.x + (vd.z - vr.z) * normal.z);
@@ -235,7 +245,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       const bigHit = contactSpeed >= tuning.bigHitThreshold;
       if (bigHit) events.push({ type: 'big-hit', contactSpeed, spot });
       endReturn('tackle', spot, events, bigHit);
-      goLimp(defender, normal, contactSpeed);
+      tackleLimp(defender, normal, contactSpeed);
     } else {
       events.push({ type: 'bump', contactSpeed });
       returner.shove(normal, STEP_SECONDS);
@@ -249,7 +259,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   const blockedThisReturn = new Set<Defender>();
   const held = (defender: Defender) => blocks.some((b) => b.defender === defender);
   const blocking = (blocker: Blocker) => blocks.some((b) => b.blocker === blocker);
-  const blockable = (defender: Defender) => !blockedThisReturn.has(defender) && defender !== ragdolls?.tackler;
+  const blockable = (defender: Defender) => !blockedThisReturn.has(defender) && !down(defender);
 
   /**
    * Who each free Blocker goes after this step: pairing free Blockers with Defenders nobody has
@@ -280,21 +290,60 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     return assigned;
   }
 
-  /** Ends the Holds that have run their time, then starts a Block for each free Blocker touching a Defender nobody has Blocked. */
+  /**
+   * The seeded contest that decides a Block as it starts: the base odds, with the Shed odds scaled
+   * up and the Pancake odds down the stronger the Defender is than his Blocker.
+   */
+  function contest(blocker: Blocker, defender: Defender): BlockOutcome {
+    const edge = (defender.ratings.strength / blocker.ratings.strength) ** tuning.blockStrengthWeight;
+    const pancake = tuning.blockPancakeOdds / edge;
+    const roll = blockContest();
+    if (roll < pancake) return 'pancake';
+    return roll < pancake + tuning.blockShedOdds * edge ? 'shed' : 'hold';
+  }
+
+  /**
+   * Ends the Blocks that have run their time (a Shed Defender breaks free), then starts a Block for
+   * each free Blocker touching a Defender nobody has Blocked.
+   */
   function resolveBlocks(events: SimulationEvent[]) {
     for (let i = blocks.length - 1; i >= 0; i--) {
-      if (--blocks[i]!.stepsLeft <= 0) blocks.splice(i, 1);
+      const block = blocks[i]!;
+      if (--block.stepsLeft > 0) continue;
+      blocks.splice(i, 1);
+      if (block.outcome === 'shed') {
+        events.push({ type: 'shed', blocker: block.blocker.movingBody.id, defender: block.defender.movingBody.id });
+      }
     }
     for (const blocker of blockers) {
       if (blocking(blocker)) continue;
       const defender = defenders.find((d) => blockable(d) && touchingEachOther(blocker.position(), d.position()));
       if (!defender) continue;
-      // Ticket 08 decides the outcome here, by a seeded contest of strength Ratings.
-      const outcome: BlockOutcome = 'hold';
-      blocks.push({ blocker, defender, outcome, stepsLeft: Math.round(tuning.blockHoldSeconds / STEP_SECONDS) });
+      const outcome = contest(blocker, defender);
       blockedThisReturn.add(defender);
       events.push({ type: 'block', blocker: blocker.movingBody.id, defender: defender.movingBody.id, outcome });
+      if (outcome === 'pancake') {
+        pancake(blocker, defender);
+        events.push({ type: 'pancake', blocker: blocker.movingBody.id, defender: defender.movingBody.id });
+        continue;
+      }
+      const seconds = outcome === 'shed' ? tuning.blockShedSeconds : tuning.blockHoldSeconds;
+      blocks.push({ blocker, defender, outcome, stepsLeft: Math.round(seconds / STEP_SECONDS) });
     }
+  }
+
+  /**
+   * A Pancake knocks the Defender flat along the Block (from Blocker to Defender), like a Tackle of
+   * `tuning.pancakeHitSpeed`. The Block ends at once, so the Blocker can take on someone else.
+   */
+  function pancake(blocker: Blocker, defender: Defender) {
+    const b = blocker.position();
+    const d = defender.position();
+    const distance = Math.hypot(d.x - b.x, d.z - b.z);
+    const normal = distance > 1e-6 ? { x: (d.x - b.x) / distance, z: (d.z - b.z) / distance } : { x: 0, z: -1 };
+    const hit = tuning.pancakeHitSpeed;
+    goLimp(defender, RAGDOLL_GROUPS.defender, normal, hit * tuning.tackleMomentumTransfer, hit * tuning.tackleTopple);
+    pancaked.add(defender);
   }
 
   function muff(cause: MuffEvent['cause'], events: SimulationEvent[]) {
@@ -320,7 +369,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
 
   /** Who, if anyone, recovers the Loose Ball this step: the Returner first, so a tie is his. */
   function recoverLooseBall(events: SimulationEvent[]) {
-    const recoverer = [returner, ...defenders].find((c) => withinReach(c.position()));
+    const recoverer = [returner, ...defenders.filter((d) => !pancaked.has(d))].find((c) => withinReach(c.position()));
     if (!recoverer) {
       if (--looseBallStepsLeft <= 0) endReturn('muff', null, events);
       return;
@@ -378,10 +427,10 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       const juked = ragdolls ? null : returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
       if (juked) events.push(juked);
       // The Kicking Team is released by the kick and covers it while the ball is live; once the
-      // Return ends, everyone but a limp tackler stands.
+      // Return ends, everyone stands; a limp tackler or Pancaked Defender stays down.
       const target = coverageTarget();
       for (const defender of defenders) {
-        if (defender === ragdolls?.tackler) continue;
+        if (down(defender)) continue;
         if (target && !held(defender)) defender.pursue(target, STEP_SECONDS, GRAVITY);
         else defender.stand(STEP_SECONDS, GRAVITY);
       }
