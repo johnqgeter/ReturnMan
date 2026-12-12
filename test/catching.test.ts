@@ -3,8 +3,9 @@ import { createSimulation, IDLE_INTENT, yardLineZ, type ControlIntent, type Tuni
 import { approachTheBall, ignoreTheBall, muffed, returnEnded, returnerOf, runUntil } from './support/catching';
 import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
 
+// Catching is between the Returner and the kick: no Blocks in the events.
 async function newSimulation(seed: number, tuning: Partial<Tuning> = {}) {
-  return createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning });
+  return createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning: { blockerCount: 0, ...tuning } });
 }
 
 const DOWNFIELD: ControlIntent = { heading: 0, move: 1, sprint: false, juke: 'none' };

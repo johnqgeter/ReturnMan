@@ -12,8 +12,9 @@ import {
 } from './support/catching';
 import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
 
+// The Loose Ball scramble between the Returner and the Defenders; Blockers have their own test.
 async function newSimulation(seed: number, options: { tuning?: Partial<Tuning> } = {}) {
-  return createSimulation({ seed, storage: createInMemoryBestReturnStore(), ...options });
+  return createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning: { blockerCount: 0, ...options.tuning } });
 }
 
 describe('Loose Ball', () => {

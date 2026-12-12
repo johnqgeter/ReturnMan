@@ -1,6 +1,6 @@
 /**
- * Player settings (mostly presentation and input; `defenders` is a testing aid that rebuilds the
- * simulation with or without the Kicking Team), their
+ * Player settings (mostly presentation and input; `defenders` and `blockers` are testing aids that
+ * rebuild the simulation with or without the Kicking Team or the Blockers), their
  * local-storage persistence, and the settings panel shown while the mouse is released.
  */
 export interface Settings {
@@ -10,9 +10,11 @@ export interface Settings {
   mouseSensitivity: number;
   /** Include the Kicking Team. Off is a testing aid for trying out movement with nobody chasing. */
   defenders: boolean;
+  /** Include the Blockers. Off is a testing aid for trying out the coverage with no blocking. */
+  blockers: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { landingMarker: true, mouseSensitivity: 1, defenders: true };
+export const DEFAULT_SETTINGS: Settings = { landingMarker: true, mouseSensitivity: 1, defenders: true, blockers: true };
 export const MIN_SENSITIVITY = 0.25;
 export const MAX_SENSITIVITY = 3;
 
@@ -40,6 +42,7 @@ export function loadSettings(): Settings {
         ? clampSensitivity(saved.mouseSensitivity)
         : DEFAULT_SETTINGS.mouseSensitivity,
     defenders: typeof saved.defenders === 'boolean' ? saved.defenders : DEFAULT_SETTINGS.defenders,
+    blockers: typeof saved.blockers === 'boolean' ? saved.blockers : DEFAULT_SETTINGS.blockers,
   };
 }
 
@@ -114,6 +117,14 @@ export function createSettingsPanel(
   defenders.addEventListener('change', () => update({ defenders: defenders.checked }));
   defendersRow.append(defenders, ' Defenders (untick to test movement alone; restarts the Return)');
 
-  panel.append(title, markerRow, sensRow, defendersRow);
+  const blockersRow = document.createElement('label');
+  blockersRow.className = 'settings-row';
+  const blockers = document.createElement('input');
+  blockers.type = 'checkbox';
+  blockers.checked = settings.blockers;
+  blockers.addEventListener('change', () => update({ blockers: blockers.checked }));
+  blockersRow.append(blockers, ' Blockers (untick to test the coverage without blocking; restarts the Return)');
+
+  panel.append(title, markerRow, sensRow, defendersRow, blockersRow);
   return { element: panel };
 }

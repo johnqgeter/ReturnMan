@@ -2,7 +2,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { BALL_RADIUS, createBall } from './ball';
 import { carryPose, catchScore, catchZoneCentre, sweptIntoSphere } from './catching';
 import { FIELD, YARD, yardLineZ } from './field';
-import { createDefender, type Defender, type DefenderSetup, type PursuitTarget } from './defender';
+import { createBlocker, type Blocker, type BlockerSetup } from './blocker';
+import { createDefender, type Defender, type DefenderSetup, type PursuitTarget, type Ratings } from './defender';
 import { drawKick, launchVelocity, predictLanding } from './kick';
 import { snapshotBody, type MovingBody } from './moving-body';
 import { RAGDOLL_GROUPS } from './collision-groups';
@@ -11,9 +12,10 @@ import { between, createRandom } from './random';
 import { createSnapshotRecorder } from './recorder';
 import { CHARACTER_HALF_HEIGHT, CHARACTER_RADIUS, createReturner } from './returner';
 import { returnYards } from './scoring';
-import { DEFAULT_TUNING, type RatingSpread, type Tuning } from './tuning';
+import { DEFAULT_TUNING, type RatingSpread, type TeamProfile, type Tuning } from './tuning';
 import type {
   BestReturnStore,
+  BlockOutcome,
   ControlIntent,
   MuffEvent,
   RecordedFrame,
@@ -34,8 +36,9 @@ const GRAVITY = -9.81;
 const KICK_LINE_Z = yardLineZ(100 - 35);
 /** The kicker lines up this far behind the tee (toward his own goal), for his run-up. */
 const KICKER_START_Z = KICK_LINE_Z + 5 * YARD;
-/** Mixed into the seed for the Ratings' own random stream, so a seed's kick sequence is unchanged. */
+/** Mixed into the seed for the Ratings' own random streams, so a seed's kick sequence is unchanged. */
 const RATINGS_STREAM = 0x5bd1e995;
+const BLOCKER_RATINGS_STREAM = 0x27d4eb2f;
 /**
  * Gap between two capsules' surfaces, in metres, at which the characters count as touching. It
  * must exceed the controllers' offset (0.02), where solid capsules come to rest against each other.
@@ -97,10 +100,16 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   const tee = { x: 0, y: BALL_RADIUS, z: KICK_LINE_Z };
   const ball = createBall(RAPIER, world, tee, tuning.looseBallRollDamping);
   const defenders = lineUp(tuning, options.seed).map((setup) => createDefender(RAPIER, world, tuning, setup));
+  const blockers = formation(tuning, options.seed).map((setup) => createBlocker(RAPIER, world, tuning, setup));
   const random = createRandom(options.seed);
   // Every moving body, by stable ID. Ragdoll parts join this list on a Tackle and leave it when
   // the next Return starts.
-  const movingBodies: MovingBody[] = [returner.movingBody, ball.movingBody, ...defenders.map((d) => d.movingBody)];
+  const movingBodies: MovingBody[] = [
+    returner.movingBody,
+    ball.movingBody,
+    ...defenders.map((d) => d.movingBody),
+    ...blockers.map((b) => b.movingBody),
+  ];
   const recorder = createSnapshotRecorder(
     Math.max(1, Math.round(tuning.recorderSeconds / STEP_SECONDS)),
   );
@@ -211,13 +220,12 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     const d = defender.position();
     const apart = { x: r.x - d.x, z: r.z - d.z };
     const distance = Math.hypot(apart.x, apart.z);
-    const nowTouching =
-      distance <= 2 * CHARACTER_RADIUS + TOUCH_DISTANCE &&
-      Math.abs(r.y - d.y) < 2 * (CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS);
+    const nowTouching = touchingEachOther(r, d);
     const firstTouch = nowTouching && !touching.has(defender);
     if (nowTouching) touching.add(defender);
     else touching.delete(defender);
-    if (!firstTouch || defender.recovering()) return;
+    // A held Defender is out of the chase: still solid, but his contact counts for nothing.
+    if (!firstTouch || defender.recovering() || held(defender)) return;
     // Straight down the line between centres; if they coincide, push the Returner upfield.
     const normal = distance > 1e-6 ? { x: apart.x / distance, z: apart.z / distance } : { x: 0, z: -1 };
     const contactSpeed = Math.max(0, (vd.x - vr.x) * normal.x + (vd.z - vr.z) * normal.z);
@@ -232,6 +240,60 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       events.push({ type: 'bump', contactSpeed });
       returner.shove(normal, STEP_SECONDS);
       defender.recoverFromBump(STEP_SECONDS);
+    }
+  }
+
+  // The Blocks in progress, and every Defender Blocked so far this Return: each is Blocked at most
+  // once, so a Defender whose Block has ended stays in the chase.
+  const blocks: { blocker: Blocker; defender: Defender; outcome: BlockOutcome; stepsLeft: number }[] = [];
+  const blockedThisReturn = new Set<Defender>();
+  const held = (defender: Defender) => blocks.some((b) => b.defender === defender);
+  const blocking = (blocker: Blocker) => blocks.some((b) => b.blocker === blocker);
+  const blockable = (defender: Defender) => !blockedThisReturn.has(defender) && defender !== ragdolls?.tackler;
+
+  /**
+   * Who each free Blocker goes after this step: pairing free Blockers with Defenders nobody has
+   * Blocked, within `tuning.blockerEngageYards`, closest pair first, so each Blocker takes the
+   * nearest Defender left and no Defender is taken twice. A Blocker with nobody in range sets up.
+   */
+  function assignments(): Map<Blocker, Defender> {
+    const reach = tuning.blockerEngageYards * YARD;
+    const pairs: { blocker: Blocker; defender: Defender; distance: number }[] = [];
+    for (const blocker of blockers) {
+      if (blocking(blocker)) continue;
+      const b = blocker.position();
+      for (const defender of defenders) {
+        if (!blockable(defender)) continue;
+        const d = defender.position();
+        const distance = Math.hypot(d.x - b.x, d.z - b.z);
+        if (distance <= reach) pairs.push({ blocker, defender, distance });
+      }
+    }
+    pairs.sort((a, b) => a.distance - b.distance);
+    const assigned = new Map<Blocker, Defender>();
+    const taken = new Set<Defender>();
+    for (const { blocker, defender } of pairs) {
+      if (assigned.has(blocker) || taken.has(defender)) continue;
+      assigned.set(blocker, defender);
+      taken.add(defender);
+    }
+    return assigned;
+  }
+
+  /** Ends the Holds that have run their time, then starts a Block for each free Blocker touching a Defender nobody has Blocked. */
+  function resolveBlocks(events: SimulationEvent[]) {
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      if (--blocks[i]!.stepsLeft <= 0) blocks.splice(i, 1);
+    }
+    for (const blocker of blockers) {
+      if (blocking(blocker)) continue;
+      const defender = defenders.find((d) => blockable(d) && touchingEachOther(blocker.position(), d.position()));
+      if (!defender) continue;
+      // Ticket 08 decides the outcome here, by a seeded contest of strength Ratings.
+      const outcome: BlockOutcome = 'hold';
+      blocks.push({ blocker, defender, outcome, stepsLeft: Math.round(tuning.blockHoldSeconds / STEP_SECONDS) });
+      blockedThisReturn.add(defender);
+      events.push({ type: 'block', blocker: blocker.movingBody.id, defender: defender.movingBody.id, outcome });
     }
   }
 
@@ -320,8 +382,15 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       const target = coverageTarget();
       for (const defender of defenders) {
         if (defender === ragdolls?.tackler) continue;
-        if (target) defender.pursue(target, STEP_SECONDS, GRAVITY);
+        if (target && !held(defender)) defender.pursue(target, STEP_SECONDS, GRAVITY);
         else defender.stand(STEP_SECONDS, GRAVITY);
+      }
+      // The Blockers drop back once the ball is kicked and go after Defenders as they come near;
+      // a Blocker in a Block stands locked with his Defender, and once the Return ends they all stand.
+      const assigned = live() ? assignments() : null;
+      for (const blocker of blockers) {
+        if (!assigned || blocking(blocker)) blocker.stand(STEP_SECONDS, GRAVITY);
+        else blocker.runTo(assigned.get(blocker)?.position() ?? blocker.setSpot, STEP_SECONDS, GRAVITY);
       }
       const ballBefore = ball.snapshot().position;
       const returnerBefore = returner.position();
@@ -365,6 +434,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         else if (safety) endReturn('safety', safety, events);
         else if (touchdown) endReturn('touchdown', touchdown, events);
       }
+      if (live()) resolveBlocks(events);
       // In roster order, so if two Defenders make Tackle-strength contact on one step the first wins.
       if (!live()) touching.clear();
       for (let i = 0; i < defenders.length && live(); i++) {
@@ -392,12 +462,13 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         possessionSpot,
         result,
         bestReturn,
+        blocks: blocks.map((b) => ({ blocker: b.blocker.movingBody.id, defender: b.defender.movingBody.id, outcome: b.outcome })),
       };
     },
     startNextReturn() {
       standUp();
       returner.reset();
-      for (const defender of defenders) defender.reset();
+      for (const character of [...defenders, ...blockers]) character.reset();
       ball.reset();
       // Move the capsules to their starting spots now, not at the next world step: the solid
       // characters' first movement queries would otherwise still find them piled up at the Tackle.
@@ -408,6 +479,8 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       possessionSpot = null;
       result = null;
       touching.clear();
+      blocks.length = 0;
+      blockedThisReturn.clear();
     },
     recording() {
       return recorder.frames();
@@ -416,6 +489,17 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
 }
 
 const SIDELINE_X = FIELD.width / 2;
+
+/**
+ * Whether two characters' capsules, by their centres, are within TOUCH_DISTANCE of each other
+ * (ADR 0005): solid capsules stop just apart, so contact is a near-touch, not an overlap.
+ */
+function touchingEachOther(a: Vec3, b: Vec3): boolean {
+  return (
+    Math.hypot(a.x - b.x, a.z - b.z) <= 2 * CHARACTER_RADIUS + TOUCH_DISTANCE &&
+    Math.abs(a.y - b.y) < 2 * (CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS)
+  );
+}
 const STILL: Vec3 = { x: 0, y: 0, z: 0 };
 
 /**
@@ -426,11 +510,7 @@ const STILL: Vec3 = { x: 0, y: 0, z: 0 };
 function lineUp(tuning: Tuning, seed: number): DefenderSetup[] {
   const size = tuning.kickingTeamSize;
   const lanes = size > 1 ? size - 1 : size;
-  const random = createRandom(seed ^ RATINGS_STREAM);
-  const rate = (rating: RatingSpread) =>
-    between(random, { min: rating.mean - rating.spread, max: rating.mean + rating.spread });
-  const profile = tuning.kickingTeamProfile;
-  const ratings = () => ({ speed: rate(profile.speed), strength: rate(profile.strength) });
+  const ratings = drawRatings(tuning.kickingTeamProfile, seed ^ RATINGS_STREAM);
   const spacing = tuning.laneSpacingYards * YARD;
   const team: DefenderSetup[] = Array.from({ length: lanes }, (_, i) => ({
     id: `defender-${i + 1}`,
@@ -440,6 +520,32 @@ function lineUp(tuning: Tuning, seed: number): DefenderSetup[] {
   }));
   if (size > 1) team.push({ id: 'kicker', start: { x: 0, z: KICKER_START_Z }, ratings: ratings(), kicker: true });
   return team;
+}
+
+/**
+ * The Blockers' formation: `blockerCount` Blockers filling the front row (up to
+ * `blockerFrontRowSize`) then the back row, each row centred and spaced evenly, left (-x) to
+ * right. Their Ratings come from the Return Team's Profile, drawn from their own seeded stream.
+ */
+function formation(tuning: Tuning, seed: number): BlockerSetup[] {
+  const front = Math.min(tuning.blockerCount, tuning.blockerFrontRowSize);
+  const rows = [
+    { size: front, z: yardLineZ(tuning.blockerFrontRowYardLine) },
+    { size: tuning.blockerCount - front, z: yardLineZ(tuning.blockerBackRowYardLine) },
+  ];
+  const ratings = drawRatings(tuning.returnTeamProfile, seed ^ BLOCKER_RATINGS_STREAM);
+  const spacing = tuning.blockerSpacingYards * YARD;
+  return rows.flatMap(({ size, z }) => Array.from({ length: size }, (_, i) => ({ x: (i - (size - 1) / 2) * spacing, z }))).map(
+    (start, i) => ({ id: `blocker-${i + 1}`, start, ratings: ratings() }),
+  );
+}
+
+/** Each call draws the next player's Ratings from the Team Profile, from a stream seeded with `seed`. */
+function drawRatings(profile: TeamProfile, seed: number): () => Ratings {
+  const random = createRandom(seed);
+  const rate = (rating: RatingSpread) =>
+    between(random, { min: rating.mean - rating.spread, max: rating.mean + rating.spread });
+  return () => ({ speed: rate(profile.speed), strength: rate(profile.strength) });
 }
 
 /**

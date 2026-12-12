@@ -5,9 +5,9 @@ import { createInMemoryBestReturnStore } from './support/in-memory-best-return-s
 
 const SIDELINE_X = FIELD.width / 2;
 
-// These scenarios are about the Returner's own end spots, so no Defender gets in the way.
+// These scenarios are about the Returner's own end spots, so nobody gets in the way.
 async function caughtCleanly(seed: number, tuning: Partial<Tuning> = {}) {
-  const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning: { kickingTeamSize: 0, ...tuning } });
+  const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning: { kickingTeamSize: 0, blockerCount: 0, ...tuning } });
   runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
   return { sim, catchSpot: sim.snapshot().possessionSpot! };
 }

@@ -11,8 +11,8 @@ Updated after every ticket. Branch: `v2` (from `dev`; local commits only, nothin
 | 03 | Solid characters, contact by touch | Done | 8a1df22 | 84 |
 | 04 | Big Hit and replay | Done | 7b2ddfc | 87 |
 | 05 | Loose Ball and Recovery | Done | 7045054 | 96 |
-| 06 | Kicking Team roster and Lanes | Done | (see git log) | 104 |
-| 07 | Blockers: formation, drop-back, assignment, Hold | Not started | | |
+| 06 | Kicking Team roster and Lanes | Done | 887a4f7 | 104 |
+| 07 | Blockers: formation, drop-back, assignment, Hold | Done | (see git log) | 114 |
 | 08 | Block outcomes: Hold, Shed, Pancake | Not started | | |
 
 Dependencies:
@@ -37,16 +37,22 @@ Spec: `.scratch/v2/spec.md`. ADRs 0004 (classic kickoff) and 0005 (contact by to
 
 - **06**: The roster is `defender-1`..`defender-10`, left to right across the kick line, plus `kicker`, who starts 5 yd behind the tee. `tuning.kickingTeamSize` (11) replaces the old `defender` option, so 0 leaves out the Kicking Team; the settings checkbox is now "Defenders". **Lanes:** each Defender's aim blends straight upfield with pursuit, weighted by `min(1, (convergeDistance / distance)²)`. That is almost no pull far away and full pursuit within 15 yd. His target is the landing spot, then the ball carrier, or the Loose Ball. The kicker trails 10 yd behind the target. **Ratings** come from `kickingTeamProfile`: speed 1 ± 0.05 and strength 1 ± 0.15, as multipliers. They use a separate random stream, so the same seed still gives the same kicks. Speed scales top speed; strength is stored for Blocks. When several Defenders make contact in one step, contacts resolve in roster order. **Perf:** 11 Defenders average 0.145 ms per step, with a maximum of 1.2 ms. **Loosened tests:** ragdoll settling now waits 5 s; tuned-speed tolerance is now 1% because of a controller quirk.
 
+- **07**: `blocker-1..10` stand in a front row of 6 on the 45 and a back row of 4 on the 30, 8 yd apart. Their Ratings come from `returnTeamProfile` on their own random stream, so a seed's kick and Defenders are unchanged. Defenders and Blockers now share the capsule and controller code in `character.ts`. **Behaviour:** on the kick, Blockers drop straight back 15 yd. Each step, free Blockers are paired with Defenders within 12 yd, closest pair first, with no double-teams; a Block starts on touch. **Hold:** a held Defender stands still and makes no contact for 2.5 s, then resumes the chase while his Blocker picks a new target. The snapshot lists active `blocks`, and a `block` event fires when one starts. **Blockers are on by default**, so many older tests now pass `blockerCount: 0`. **Perf, 11 on 11:** 0.223 ms average and 1.78 ms worst per step. All 5 measured Returns ended in a Tackle, with 7–11 Blocks each.
+
 ## Needs you (cannot be checked by tests)
 
 - Big Hit replay: the orbit radius and speed, the slow-motion window, the hand-back to normal play, and whether 12 m/s makes Big Hits rare enough.
 - Loose Ball cues: whether they read well, and whether 3 s and 0.5 m feel fair.
 - 11 Defenders: whether the Lanes, then the convergence on the ball, look like a real kickoff, and whether they're too hard to beat without Blockers (ticket 07).
+- Blockers: the uniform colour, the formation, the drop-back, how Holds look, and the new "Blockers" checkbox.
 - Press F3 in the game and check that the performance overlay shows and updates.
 
 ## Open issues and decisions made along the way
 
 - **A Loose Ball that leaves the field isn't handled yet.** With roll damping it rarely happens. In real football, a muffed kick going out of bounds gives the ball to the receiving team at that spot. Decide whether that should end the Return (and how it scores) or have the ball bounce back.
+- **Agent's rule, please confirm: a Defender can only be Blocked once per Return.** After his Hold ends he stays in the chase for good. The alternative is letting Blockers re-engage freed Defenders.
+- **A Returner held up against his own Blocker slides around him after about 0.5 s.** That may feel slippery or fine; judge it by playing.
+- **Blockers with nobody in range walk back to their set spot** instead of leading the Returner upfield.
 - **Defenders who reach the landing spot early all aim at the same point and pile up.** Consider spreading their targets.
 - **A falling tackler's limp body passes through his standing teammates,** because limp bodies don't collide with standing capsules.
 - **When several Bumps land on one step, only the last shove counts.**

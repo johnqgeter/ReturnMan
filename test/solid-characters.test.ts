@@ -20,7 +20,7 @@ const STANDING_Y = 0.92;
 /** How far two capsules may sink into each other before they count as overlapping. */
 const OVERLAP_TOLERANCE = 0.02;
 // A single Defender, on the one Lane down the middle.
-const ONE_DEFENDER: Partial<Tuning> = { kickingTeamSize: 1 };
+const ONE_DEFENDER: Partial<Tuning> = { kickingTeamSize: 1, blockerCount: 0 };
 const DEFENDER_START = { x: 0, z: yardLineZ(65) };
 const DOWNFIELD: ControlIntent = { heading: 0, move: 1, sprint: false, juke: 'none' };
 

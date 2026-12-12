@@ -169,6 +169,28 @@ export interface Tuning {
   readonly kickerTrailYards: number;
   /** The default Team Profile the Kicking Team's Ratings are drawn from. */
   readonly kickingTeamProfile: TeamProfile;
+  /** Blockers on the Return Team, filling the front row first. 0 leaves them out entirely. */
+  readonly blockerCount: number;
+  /** Blockers in the front row; the rest make up the back row. */
+  readonly blockerFrontRowSize: number;
+  /** Yard lines (from the Returner's own goal) the front and back rows line up on. */
+  readonly blockerFrontRowYardLine: number;
+  readonly blockerBackRowYardLine: number;
+  /** Distance between neighbouring Blockers in a row, in yards. Raise it to spread the rows wider. */
+  readonly blockerSpacingYards: number;
+  /** How far each Blocker drops back toward his own goal on the kick, in yards. */
+  readonly blockerDropBackYards: number;
+  /** A Blocker's top speed in m/s, before his speed Rating scales it. Raise it to get Blockers set and engaged sooner. */
+  readonly blockerSpeed: number;
+  /**
+   * A Blocker leaves his spot to take on a Defender nobody is blocking once one comes within this
+   * many yards. Raise it to make Blockers go after Defenders earlier and further from the Returner.
+   */
+  readonly blockerEngageYards: number;
+  /** How long a Hold keeps a Blocker and his Defender locked, in seconds. Raise it to keep Defenders out of the chase longer. */
+  readonly blockHoldSeconds: number;
+  /** The default Team Profile the Blockers' Ratings are drawn from. */
+  readonly returnTeamProfile: TeamProfile;
 }
 
 export const DEFAULT_TUNING: Tuning = {
@@ -210,4 +232,14 @@ export const DEFAULT_TUNING: Tuning = {
   convergeDistanceYards: 15,
   kickerTrailYards: 10,
   kickingTeamProfile: { speed: { mean: 1, spread: 0.05 }, strength: { mean: 1, spread: 0.15 } },
+  blockerCount: 10,
+  blockerFrontRowSize: 6,
+  blockerFrontRowYardLine: 45,
+  blockerBackRowYardLine: 30,
+  blockerSpacingYards: 8,
+  blockerDropBackYards: 15,
+  blockerSpeed: 7,
+  blockerEngageYards: 12,
+  blockHoldSeconds: 2.5,
+  returnTeamProfile: { speed: { mean: 1, spread: 0.05 }, strength: { mean: 1, spread: 0.15 } },
 };

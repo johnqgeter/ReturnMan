@@ -12,7 +12,7 @@ import { createInMemoryBestReturnStore } from './support/in-memory-best-return-s
 const runDownfield = (): ControlIntent => ({ heading: 0, move: 1, sprint: false, juke: 'none' });
 
 async function carrying(seed: number) {
-  const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning: { kickingTeamSize: 1 } });
+  const sim = await createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning: { kickingTeamSize: 1, blockerCount: 0 } });
   runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
   return sim;
 }

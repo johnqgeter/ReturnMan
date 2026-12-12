@@ -1,14 +1,12 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { CHARACTER_GROUPS } from './collision-groups';
+import { createCharacter } from './character';
 import type { MovingBody } from './moving-body';
-import { CHARACTER_HALF_HEIGHT, CHARACTER_RADIUS } from './returner';
 import type { Tuning } from './tuning';
 import type { Vec3 } from './types';
 import { YARD } from './field';
 
 type Rapier = typeof RAPIER;
 
-const CONTROLLER_OFFSET = 0.02;
 const DEGREES = Math.PI / 180;
 
 /** What a Defender steers for: the landing spot, the ball carrier or the Loose Ball. */
@@ -58,69 +56,24 @@ export interface Defender {
   readonly ratings: Ratings;
 }
 
-/**
- * A Defender: a capsule moved by its own character controller (like the Returner, ADR 0003),
- * steered by the computer. He starts at `setup.start` and faces upfield (-z).
- */
+/** A Defender: a computer-steered character who starts at `setup.start` facing upfield (-z). */
 export function createDefender(rapier: Rapier, world: RAPIER.World, tuning: Tuning, setup: DefenderSetup): Defender {
-  const { start, ratings } = setup;
-  // Standing the controller offset clear of the ground, like the Returner's start spot.
-  const home = { x: start.x, y: CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS + CONTROLLER_OFFSET, z: start.z };
-  const upfield = Math.PI;
-  const body = world.createRigidBody(
-    rapier.RigidBodyDesc.kinematicPositionBased()
-      .setTranslation(home.x, home.y, home.z)
-      .setRotation(yawRotation(upfield)),
-  );
-  const collider = world.createCollider(
-    rapier.ColliderDesc.capsule(CHARACTER_HALF_HEIGHT, CHARACTER_RADIUS).setCollisionGroups(
-      CHARACTER_GROUPS,
-    ),
-    body,
-  );
-  const controller = world.createCharacterController(CONTROLLER_OFFSET);
-  // No snap-to-ground: it parks the capsule right at the controller offset, where every step's
-  // cast grazes the flat ground and trims the move; gravity brings the capsule down instead.
-  controller.enableAutostep(tuning.maxStepHeight, CHARACTER_RADIUS / 2, false);
-
+  const { ratings } = setup;
+  const character = createCharacter(rapier, world, tuning, setup.id, setup.start, Math.PI);
+  const { move } = character;
   const topSpeed = Math.max(0, tuning.sprintSpeed - tuning.defenderSpeedBelowSprint) * ratings.speed;
   const converge = tuning.convergeDistanceYards * YARD;
   const trail = tuning.kickerTrailYards * YARD;
-  let verticalSpeed = 0;
-  let grounded = false;
-  let heading = upfield;
-  let velocity: Vec3 = { x: 0, y: 0, z: 0 };
   let recoveryStepsLeft = 0;
-
-  function move(horizontal: { x: number; z: number }, stepSeconds: number, gravity: number) {
-    // Gravity only while airborne. Pushing a grounded capsule down into flat ground makes Rapier's
-    // slope handling drop the whole step's movement now and then (a one-step stall).
-    verticalSpeed = grounded ? 0 : verticalSpeed + gravity * stepSeconds;
-    controller.computeColliderMovement(
-      collider,
-      { x: horizontal.x * stepSeconds, y: verticalSpeed * stepSeconds, z: horizontal.z * stepSeconds },
-      undefined,
-      CHARACTER_GROUPS,
-    );
-    const moved = controller.computedMovement();
-    grounded = controller.computedGrounded();
-    const at = body.translation();
-    if (Math.hypot(horizontal.x, horizontal.z) > 0) heading = Math.atan2(horizontal.x, horizontal.z);
-    // Moved now rather than at the world step, so the next character's controller sees him here.
-    body.setTranslation({ x: at.x + moved.x, y: at.y + moved.y, z: at.z + moved.z }, true);
-    body.setRotation(yawRotation(heading), true);
-    world.propagateModifiedBodyPositionsToColliders();
-    velocity = { x: moved.x / stepSeconds, y: moved.y / stepSeconds, z: moved.z / stepSeconds };
-  }
 
   return {
     pursue(target, stepSeconds, gravity) {
       if (recoveryStepsLeft > 0) {
         recoveryStepsLeft--;
-        move({ x: 0, z: 0 }, stepSeconds, gravity);
+        move(STILL, stepSeconds, gravity);
         return;
       }
-      const at = body.translation();
+      const at = character.position();
       // Pursuit: aim at where the target will be when the Defender can get there.
       const lead = Math.min(tuning.defenderMaxLeadSeconds, interceptSeconds(target, at, topSpeed));
       const aim = {
@@ -129,7 +82,7 @@ export function createDefender(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       };
       const length = Math.hypot(aim.x, aim.z);
       if (length < 1e-6) {
-        move({ x: 0, z: 0 }, stepSeconds, gravity);
+        move(STILL, stepSeconds, gravity);
         return;
       }
       // Far from the target he keeps to his Lane; the pull toward it grows as he closes in.
@@ -140,6 +93,7 @@ export function createDefender(rapier: Rapier, world: RAPIER.World, tuning: Tuni
         z: (1 - pull) * lane.z + (pull * aim.z) / length,
       };
       // Turn toward the aim, but no faster than the turn rate allows.
+      const heading = character.heading();
       const maxTurn = tuning.defenderTurnRateDegreesPerSecond * DEGREES * stepSeconds;
       const wanted = angleDifference(Math.atan2(steer.x, steer.z), heading);
       const travel = heading + Math.max(-maxTurn, Math.min(maxTurn, wanted));
@@ -148,28 +102,24 @@ export function createDefender(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       move({ x: Math.sin(travel) * speed, z: Math.cos(travel) * speed }, stepSeconds, gravity);
     },
     stand(stepSeconds, gravity) {
-      move({ x: 0, z: 0 }, stepSeconds, gravity);
+      move(STILL, stepSeconds, gravity);
     },
     recoverFromBump(stepSeconds) {
       recoveryStepsLeft = Math.round(tuning.defenderBumpRecoverySeconds / stepSeconds);
     },
     recovering: () => recoveryStepsLeft > 0,
     reset() {
-      body.setTranslation(home, true);
-      body.setRotation(yawRotation(upfield), true);
-      verticalSpeed = 0;
-      grounded = false;
-      heading = upfield;
-      velocity = { x: 0, y: 0, z: 0 };
+      character.reset();
       recoveryStepsLeft = 0;
     },
-    position: () => ({ ...body.translation() }),
-    velocity: () => velocity,
-    movingBody: { id: setup.id, body },
+    position: character.position,
+    velocity: character.velocity,
+    movingBody: character.movingBody,
     ratings,
   };
 }
 
+const STILL = { x: 0, z: 0 };
 const UPFIELD = { x: 0, z: -1 };
 
 /** Unit direction on the field plane from `from` to `to` (upfield if they coincide). */
@@ -205,8 +155,4 @@ function interceptSeconds(target: PursuitTarget, from: Vec3, speed: number): num
 function angleDifference(a: number, b: number): number {
   const d = (a - b) % (2 * Math.PI);
   return d >= Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d;
-}
-
-function yawRotation(yaw: number) {
-  return { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
 }

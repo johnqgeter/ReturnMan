@@ -9,7 +9,13 @@ import {
 } from '../src/simulation';
 import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
 
-const BODY_IDS = ['ball', 'returner', 'kicker', ...Array.from({ length: 10 }, (_, i) => `defender-${i + 1}`)].sort();
+const BODY_IDS = [
+  'ball',
+  'returner',
+  'kicker',
+  ...Array.from({ length: 10 }, (_, i) => `defender-${i + 1}`),
+  ...Array.from({ length: 10 }, (_, i) => `blocker-${i + 1}`),
+].sort();
 
 async function newSimulation(seed = 1, tuning: Partial<Tuning> = {}) {
   return createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning });

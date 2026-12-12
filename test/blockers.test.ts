@@ -1,0 +1,213 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createSimulation,
+  DEFAULT_TUNING,
+  IDLE_INTENT,
+  STEP_SECONDS,
+  YARD,
+  yardLineZ,
+  type ControlIntent,
+  type SimulationEvent,
+  type Tuning,
+  type WorldSnapshot,
+} from '../src/simulation';
+import { approachTheBall, ignoreTheBall, returnerOf, runToward, runUntil } from './support/catching';
+import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
+
+const BLOCKERS = Array.from({ length: 10 }, (_, i) => `blocker-${i + 1}`);
+const RUN_DOWNFIELD: ControlIntent = { heading: 0, move: 1, sprint: false, juke: 'none' };
+
+async function newSimulation(seed = 1, tuning: Partial<Tuning> = {}) {
+  return createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning });
+}
+
+function at(snapshot: WorldSnapshot, id: string) {
+  const body = snapshot.bodies.find((b) => b.id === id);
+  if (!body) throw new Error(`no ${id} in snapshot`);
+  return body.position;
+}
+
+describe('Blocker formation', () => {
+  it('is 10 Blockers: a front row of 6 on the 45 and a back row of 4 on the 30, left to right', async () => {
+    const snapshot = (await newSimulation()).snapshot();
+    const spacing = DEFAULT_TUNING.blockerSpacingYards * YARD;
+
+    const rows = [BLOCKERS.slice(0, 6), BLOCKERS.slice(6)].map((row) => row.map((id) => at(snapshot, id)));
+    for (const [row, yardLine] of [[rows[0]!, 45], [rows[1]!, 30]] as const) {
+      for (const p of row) expect(p.z).toBeCloseTo(yardLineZ(yardLine), 5);
+      for (let i = 1; i < row.length; i++) expect(row[i]!.x - row[i - 1]!.x).toBeCloseTo(spacing, 5);
+      expect(row[0]!.x + row.at(-1)!.x).toBeCloseTo(0, 5);
+    }
+  });
+
+  it('takes its size from tuning, and 0 Blockers leaves them all out', async () => {
+    const none = (await newSimulation(1, { blockerCount: 0 })).snapshot();
+    expect(none.bodies.some((b) => b.id.startsWith('blocker-'))).toBe(false);
+
+    const sim = await newSimulation(1, { blockerCount: 8 });
+    sim.step(IDLE_INTENT);
+    const ids = sim.snapshot().bodies.map((b) => b.id).filter((id) => id.startsWith('blocker-'));
+    expect(ids).toEqual(BLOCKERS.slice(0, 8));
+    expect(sim.recording().at(-1)!.bodies.map((b) => b.id)).toEqual(expect.arrayContaining(BLOCKERS.slice(0, 8)));
+  });
+});
+
+describe('Drop-back', () => {
+  it('Blockers hold their spots until the kick, then drop straight back toward their own goal and set up', async () => {
+    const sim = await newSimulation(1, { kickingTeamSize: 0 });
+    const start = sim.snapshot();
+    let previous = start;
+    while (!sim.step(IDLE_INTENT).some((e) => e.type === 'kick-launched')) previous = sim.snapshot();
+    for (const id of BLOCKERS) {
+      expect(at(previous, id).x).toBeCloseTo(at(start, id).x, 5);
+      expect(at(previous, id).z).toBeCloseTo(at(start, id).z, 5);
+    }
+
+    for (let i = 0; i < 4 / STEP_SECONDS; i++) {
+      sim.step(IDLE_INTENT);
+      const now = sim.snapshot();
+      for (const id of BLOCKERS) expect(at(now, id).z).toBeLessThanOrEqual(at(previous, id).z + 1e-6);
+      previous = now;
+    }
+    for (const id of BLOCKERS) {
+      const set = at(previous, id);
+      expect(set.x).toBeCloseTo(at(start, id).x, 3);
+      expect(at(start, id).z - set.z).toBeCloseTo(DEFAULT_TUNING.blockerDropBackYards * YARD, 2);
+    }
+  });
+});
+
+type BlockEvent = Extract<SimulationEvent, { type: 'block' }>;
+const blocksIn = (events: readonly SimulationEvent[]) => events.filter((e): e is BlockEvent => e.type === 'block');
+const catchThenStand = () => {
+  const approach = approachTheBall();
+  return (s: WorldSnapshot) => (s.phase === 'carrying' ? IDLE_INTENT : approach(s));
+};
+
+describe('Blocker assignment', () => {
+  it('each Blocker takes the nearest Defender nobody is blocking', async () => {
+    // Defenders on three Lanes (-5, 0 and +5 yards) and the kicker; Blockers at -4 and +4 yards.
+    const sim = await newSimulation(1, { kickingTeamSize: 4, blockerCount: 2, kickLateralSpreadYards: 0 });
+
+    const events = runUntil(sim, catchThenStand(), (_s, e) => blocksIn(e).length >= 2);
+
+    expect(blocksIn(events).map(({ blocker, defender, outcome }) => [blocker, defender, outcome]).sort()).toEqual([
+      ['blocker-1', 'defender-1', 'hold'],
+      ['blocker-2', 'defender-3', 'hold'],
+    ]);
+  });
+
+  it('never puts two Blockers on one Defender, nor one Blocker on two', async () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = await newSimulation(seed);
+      const approach = approachTheBall();
+      const events: SimulationEvent[] = [];
+      for (let i = 0; i < 20 / STEP_SECONDS && sim.snapshot().phase !== 'ended'; i++) {
+        const s = sim.snapshot();
+        events.push(...sim.step(s.phase === 'carrying' ? RUN_DOWNFIELD : approach(s)));
+        const { blocks } = sim.snapshot();
+        expect(new Set(blocks.map((b) => b.blocker)).size).toBe(blocks.length);
+        expect(new Set(blocks.map((b) => b.defender)).size).toBe(blocks.length);
+      }
+      const blocked = blocksIn(events).map((b) => b.defender);
+      expect(blocked.length).toBeGreaterThan(3);
+      expect(new Set(blocked).size).toBe(blocked.length);
+    }
+  });
+});
+
+describe('Hold', () => {
+  it('locks a Defender with his Blocker for the Hold, out of the chase, then he resumes pursuit', async () => {
+    const sim = await newSimulation(1, { kickingTeamSize: 1, blockerCount: 1 });
+    const control = catchThenStand();
+    runUntil(sim, control, (_s, e) => blocksIn(e).length > 0);
+    const locked = sim.snapshot();
+    expect(locked.blocks).toEqual([{ blocker: 'blocker-1', defender: 'defender-1', outcome: 'hold' }]);
+
+    const holdSteps = Math.round(DEFAULT_TUNING.blockHoldSeconds / STEP_SECONDS);
+    const during: SimulationEvent[] = [];
+    for (let i = 0; i < holdSteps - 1; i++) during.push(...sim.step(control(sim.snapshot())));
+    const held = sim.snapshot();
+    for (const id of ['defender-1', 'blocker-1']) {
+      expect(Math.hypot(at(held, id).x - at(locked, id).x, at(held, id).z - at(locked, id).z)).toBeLessThan(0.05);
+    }
+    expect(held.blocks).toHaveLength(1);
+    expect(held.phase).toBe('carrying');
+    expect(during.filter((e) => e.type !== 'caught')).toEqual([]);
+
+    sim.step(IDLE_INTENT);
+    expect(sim.snapshot().blocks).toEqual([]);
+    const after = runUntil(sim, () => IDLE_INTENT, (s) => s.phase === 'ended', 20);
+    expect(after.some((e) => e.type === 'tackle')).toBe(true);
+    expect(blocksIn(after)).toEqual([]);
+  });
+});
+
+describe('Blockers and the Returner', () => {
+  it('the Returner cannot run through his own Blocker, and touching him is no contact', async () => {
+    // One Blocker in the middle of the 45; the kick is still far off.
+    const sim = await newSimulation(1, { kickingTeamSize: 0, blockerCount: 1, kickDelaySeconds: 20 });
+    const blocker = at(sim.snapshot(), 'blocker-1');
+    const run = runToward(blocker);
+    const gap = () => Math.hypot(returnerOf(sim.snapshot()).position.x - blocker.x, returnerOf(sim.snapshot()).position.z - blocker.z);
+
+    const events = runUntil(sim, run, () => gap() < 2 * 0.35 + 0.1);
+    // Then keep sprinting straight into him for a third of a second.
+    for (let i = 0; i < 20; i++) {
+      events.push(...sim.step(run(sim.snapshot())));
+      expect(gap()).toBeGreaterThan(2 * 0.35 - 0.02);
+    }
+
+    expect(returnerOf(sim.snapshot()).position.z).toBeLessThan(blocker.z);
+    expect(gap()).toBeLessThan(2 * 0.35 + 0.1);
+    expect(events).toEqual([]);
+  });
+
+  it('a Blocker never recovers a Loose Ball, even one at his feet', async () => {
+    // The kick comes down on the 10, mid-field: right where the lone Blocker sets up.
+    const sim = await newSimulation(1, {
+      kickingTeamSize: 0,
+      blockerCount: 1,
+      blockerFrontRowYardLine: 25,
+      kickDistanceYards: { min: 55, max: 55 },
+      kickLateralSpreadYards: 0,
+    });
+
+    const events = runUntil(sim, ignoreTheBall, (s) => s.phase === 'ended');
+
+    const landing = sim.snapshot().landingMarker!;
+    const blocker = at(sim.snapshot(), 'blocker-1');
+    expect(Math.hypot(landing.x - blocker.x, landing.z - blocker.z)).toBeLessThan(1);
+    expect(events.filter((e) => e.type === 'recovery')).toEqual([]);
+    expect(sim.snapshot().result!.reason).toBe('muff');
+  });
+});
+
+describe('Determinism', () => {
+  it('the same seed and inputs give the same 11-on-11 Return, Blocks included', async () => {
+    const play = async () => {
+      const sim = await newSimulation(4);
+      const approach = approachTheBall();
+      const events = runUntil(sim, (s) => (s.phase === 'carrying' ? RUN_DOWNFIELD : approach(s)), (s) => s.phase === 'ended', 30);
+      return { events, snapshot: sim.snapshot() };
+    };
+
+    const first = await play();
+    expect(blocksIn(first.events).length).toBeGreaterThan(0);
+    expect(await play()).toEqual(first);
+  });
+
+  it('adding Blockers changes neither a seed’s kick nor its Defenders’ Ratings', async () => {
+    const kickAndDefenders = async (blockerCount: number) => {
+      const sim = await newSimulation(7, { blockerCount, kickingTeamSize: 1 });
+      runUntil(sim, () => IDLE_INTENT, (s) => s.landingMarker !== null);
+      // Before any Blocker reaches him, the lone Defender runs at his Rating's top speed.
+      const before = at(sim.snapshot(), 'defender-1');
+      sim.step(IDLE_INTENT);
+      sim.step(IDLE_INTENT);
+      return { landing: sim.snapshot().landingMarker, run: at(sim.snapshot(), 'defender-1').z - before.z };
+    };
+
+    expect(await kickAndDefenders(10)).toEqual(await kickAndDefenders(0));
+  });
+});

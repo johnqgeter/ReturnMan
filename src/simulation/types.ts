@@ -82,7 +82,8 @@ export interface WorldSnapshot {
   /**
    * Every moving body by stable ID: the Returner ('returner'), the ball ('ball') and the Kicking
    * Team: the Defenders on Lanes ('defender-1' and up, left to right across the field) and the
-   * kicker ('kicker'). From a Tackle until the next Return starts, the Returner and the tackler are
+   * kicker ('kicker'), and the Blockers ('blocker-1' and up: the front row left to right, then the
+   * back row). From a Tackle until the next Return starts, the Returner and the tackler are
    * also ragdolls (ADR 0003) whose parts appear as '<character>/<part>': head, torso, pelvis,
    * upper-arm-left/right, lower-arm-left/right, hand-left/right, upper-leg-left/right,
    * lower-leg-left/right and foot-left/right. Meanwhile the character's own body stays listed,
@@ -113,6 +114,20 @@ export interface WorldSnapshot {
    * ever finished. Every finished Return counts, so a Muff's 0 is the best while nothing beats it.
    */
   readonly bestReturn: number | null;
+  /** The Blocks in progress, each a Blocker and the Defender he has locked up. */
+  readonly blocks: readonly BlockSnapshot[];
+}
+
+/**
+ * How a Block ends. Every Block is a Hold for now: the pair stays locked for
+ * `tuning.blockHoldSeconds`, the Defender out of the chase, then he resumes pursuit.
+ */
+export type BlockOutcome = 'hold';
+
+export interface BlockSnapshot {
+  readonly blocker: BodyId;
+  readonly defender: BodyId;
+  readonly outcome: BlockOutcome;
 }
 
 /**
@@ -214,6 +229,14 @@ export interface BigHitEvent extends DefenderContact {
   readonly spot: Vec3;
 }
 
+/**
+ * A Blocker touched a Defender nobody had Blocked yet this Return and locked him up: a Block,
+ * whose outcome is decided as it starts.
+ */
+export interface BlockEvent extends BlockSnapshot {
+  readonly type: 'block';
+}
+
 /** The Return is over; the phase is now 'ended' until the next Return is started. */
 export interface ReturnEndedEvent extends ReturnResult {
   readonly type: 'return-ended';
@@ -229,6 +252,7 @@ export type SimulationEvent =
   | BumpEvent
   | TackleEvent
   | BigHitEvent
+  | BlockEvent
   | ReturnEndedEvent;
 
 /** Port for persisting the best Return across sessions. */

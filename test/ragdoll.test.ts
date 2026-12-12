@@ -31,7 +31,7 @@ const partIds = (character: string) => PARTS.map((part) => `${character}/${part}
 const RAGDOLL_IDS = [...partIds('returner'), ...partIds('defender-1')].sort();
 
 // A single Defender, so the Tackle comes head-on from a known character.
-const ONE_DEFENDER: Partial<Tuning> = { kickingTeamSize: 1 };
+const ONE_DEFENDER: Partial<Tuning> = { kickingTeamSize: 1, blockerCount: 0 };
 
 const runDownfield = (): ControlIntent => ({ heading: 0, move: 1, sprint: false, juke: 'none' });
 

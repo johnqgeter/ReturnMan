@@ -15,9 +15,9 @@ const DEFENDER_COLOR = 0xc8282d;
 const RETURNER_TINT: CharacterTint = { uniform: RETURNER_COLOR, trim: 0xf2f2f2 };
 const DEFENDER_TINT: CharacterTint = { uniform: DEFENDER_COLOR, trim: 0x222222 };
 
-/** The Returner's tint, or the Kicking Team's for any Defender ('defender-N' or 'kicker'). */
+/** The Return Team's tint for the Returner and the Blockers, or the Kicking Team's for any Defender ('defender-N' or 'kicker'). */
 function tintOf(id: string): CharacterTint | undefined {
-  if (id === 'returner') return RETURNER_TINT;
+  if (id === 'returner' || id.startsWith('blocker-')) return RETURNER_TINT;
   return id === 'kicker' || id.startsWith('defender-') ? DEFENDER_TINT : undefined;
 }
 const BALL_COLOR = 0x7a3e12;

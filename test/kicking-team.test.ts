@@ -20,8 +20,9 @@ const KICKING_TEAM = [...LANE_DEFENDERS, 'kicker'];
 const runDownfield = (): ControlIntent => ({ heading: 0, move: 1, sprint: false, juke: 'none' });
 const kicked = (_s: WorldSnapshot, events: readonly SimulationEvent[]) => events.some((e) => e.type === 'kick-launched');
 
+// The Kicking Team's own behaviour, with no Blockers in its way.
 async function newSimulation(seed = 1, tuning: Partial<Tuning> = {}) {
-  return createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning });
+  return createSimulation({ seed, storage: createInMemoryBestReturnStore(), tuning: { blockerCount: 0, ...tuning } });
 }
 
 function at(snapshot: WorldSnapshot, id: string) {

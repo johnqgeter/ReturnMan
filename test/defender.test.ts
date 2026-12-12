@@ -17,6 +17,7 @@ import { createInMemoryBestReturnStore } from './support/in-memory-best-return-s
 const KICK_LINE_Z = yardLineZ(65);
 const ONE_DEFENDER: Partial<Tuning> = {
   kickingTeamSize: 1,
+  blockerCount: 0,
   kickingTeamProfile: { speed: { mean: 1, spread: 0 }, strength: { mean: 1, spread: 0 } },
 };
 
