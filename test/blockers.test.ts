@@ -136,10 +136,16 @@ describe('Hold', () => {
     expect(during.filter((e) => e.type !== 'caught')).toEqual([]);
 
     sim.step(IDLE_INTENT);
-    expect(sim.snapshot().blocks).toEqual([]);
-    const after = runUntil(sim, () => IDLE_INTENT, (s) => s.phase === 'ended', 20);
-    expect(after.some((e) => e.type === 'tackle')).toBe(true);
-    expect(blocksIn(after)).toEqual([]);
+    const released = sim.snapshot();
+    expect(released.blocks).toEqual([]);
+    // Freed, he closes on the Returner; his Blocker can't take him again until his Hold recovery ends.
+    const recovery: SimulationEvent[] = [];
+    for (let i = 0; i < Math.round(DEFAULT_TUNING.blockerHoldRecoverySeconds / STEP_SECONDS) - 1; i++) {
+      recovery.push(...sim.step(IDLE_INTENT));
+    }
+    const gap = (s: WorldSnapshot) => Math.hypot(at(s, 'defender-1').x - at(s, 'returner').x, at(s, 'defender-1').z - at(s, 'returner').z);
+    expect(gap(sim.snapshot())).toBeLessThan(gap(released) - 1);
+    expect(blocksIn(recovery)).toEqual([]);
   });
 });
 

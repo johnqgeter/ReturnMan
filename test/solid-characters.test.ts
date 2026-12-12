@@ -95,9 +95,12 @@ describe('Solid characters', () => {
 
       for (let i = 0; i < 600 && sim.snapshot().phase !== 'ended'; i++) runSolid(sim, () => DOWNFIELD, 1, events);
 
-      // Running downfield at 6.5 m/s into a Defender coming upfield at 7.5 m/s, nearly head-on.
+      // Running downfield into a Defender coming upfield at his slowest seeded top speed, nearly
+      // head-on: at least 90% of the two speeds combined.
+      const { runSpeed, sprintSpeed, defenderSpeedBelowSprint, kickingTeamProfile } = DEFAULT_TUNING;
+      const slowestDefender = (sprintSpeed - defenderSpeedBelowSprint) * (kickingTeamProfile.speed.mean - kickingTeamProfile.speed.spread);
       const tackle = events.find((e) => e.type === 'tackle') as Extract<SimulationEvent, { type: 'tackle' }>;
-      expect(tackle.contactSpeed).toBeGreaterThan(13);
+      expect(tackle.contactSpeed).toBeGreaterThan(0.9 * (runSpeed + slowestDefender));
     }
   });
 

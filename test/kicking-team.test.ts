@@ -180,7 +180,9 @@ async function topSpeeds(seed: number, tuning: Partial<Tuning> = {}) {
 }
 
 describe('Ratings', () => {
+  // Top speed before Ratings, as a Rating of exactly 1 would give it.
   const baseSpeed = DEFAULT_TUNING.sprintSpeed - DEFAULT_TUNING.defenderSpeedBelowSprint;
+  const profileMean = DEFAULT_TUNING.kickingTeamProfile.speed.mean;
 
   it('a speed Rating scales a Defender’s top speed', async () => {
     const profile = { speed: { mean: 1.2, spread: 0 }, strength: { mean: 1, spread: 0 } };
@@ -193,8 +195,8 @@ describe('Ratings', () => {
     const speeds = await topSpeeds(1);
     const spread = DEFAULT_TUNING.kickingTeamProfile.speed.spread;
     for (const speed of speeds) {
-      expect(speed).toBeGreaterThan(baseSpeed * (1 - spread) - 0.05);
-      expect(speed).toBeLessThan(baseSpeed * (1 + spread) + 0.05);
+      expect(speed).toBeGreaterThan(baseSpeed * (profileMean - spread) - 0.05);
+      expect(speed).toBeLessThan(baseSpeed * (profileMean + spread) + 0.05);
     }
     expect(new Set(speeds.map((s) => s.toFixed(2))).size).toBeGreaterThan(5);
     expect(await topSpeeds(1)).toEqual(speeds);
