@@ -284,10 +284,10 @@ describe('Tackle', () => {
       const sim = await caughtCleanly(seed);
       const catchSpot = sim.snapshot().catchSpot!;
 
-      // Run straight downfield into the oncoming Defender.
+      // Run straight downfield into the oncoming Defender: head-on, hard enough for a Big Hit.
       const events = runUntil(sim, straightDownfield(1, false), returnEnded);
 
-      expect(events.map((e) => e.type)).toEqual(['tackle', 'return-ended']);
+      expect(events.map((e) => e.type)).toEqual(['tackle', 'big-hit', 'return-ended']);
       const tackle = events[0] as Extract<SimulationEvent, { type: 'tackle' }>;
       expect(tackle.contactSpeed).toBeGreaterThanOrEqual(DEFAULT_TUNING.tackleThreshold);
       const at = returnerOf(sim.snapshot()).position;

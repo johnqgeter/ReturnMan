@@ -1,4 +1,4 @@
-import { createSimulation, STEP_SECONDS, type WorldSnapshot } from './simulation';
+import { createSimulation, STEP_SECONDS, type Vec3, type WorldSnapshot } from './simulation';
 import { createCameraRig } from './shell/camera';
 import { createHud } from './shell/hud';
 import { createInputAdapter } from './shell/input';
@@ -6,6 +6,7 @@ import { interpolateBodies } from './shell/interpolate';
 import { createLocalStorageBestReturnStore } from './shell/local-storage-best-return-store';
 import { createPerfOverlay } from './shell/perf-overlay';
 import { createRenderer } from './shell/renderer';
+import { clipTackle, createReplay, SECONDS_AFTER_HIT, type Replay, type TackleClip } from './shell/replay';
 import { createSettingsPanel, loadSettings } from './shell/settings';
 
 /** Cap on simulation catch-up after a stall (e.g. a background tab), in steps per frame. */
@@ -48,6 +49,9 @@ async function boot() {
     if (defenderChanged) {
       void newSimulation().then((rebuilt) => {
         simulation = rebuilt;
+        pendingTackle = null;
+        lastTackle = null;
+        replay = null;
         current = simulation.snapshot();
         previous = current;
         accumulator = 0;
@@ -59,37 +63,83 @@ async function boot() {
   let current: WorldSnapshot = previous;
   let accumulator = 0;
   let lastTime = performance.now();
+  // The latest Tackle until its aftermath has been recorded, then clipped into lastTackle.
+  let pendingTackle: { step: number; spot: Vec3; bigHit: boolean } | null = null;
+  let lastTackle: TackleClip | null = null;
+  // While a replay plays the simulation does not step (ADR 0002).
+  let replay: Replay | null = null;
+
+  function clipPendingTackle() {
+    if (!pendingTackle) return;
+    lastTackle = clipTackle(simulation.recording(), pendingTackle.step, pendingTackle.spot);
+    // A Big Hit replays automatically; it is not left for the player to find.
+    if (pendingTackle.bigHit) replay = createReplay(lastTackle);
+    pendingTackle = null;
+  }
+
+  // Captures keys before the input adapter: during a replay any key only skips it. R replays the
+  // most recent Tackle while the Return's result is showing.
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!input.isLocked() || e.repeat) return;
+      if (replay) {
+        replay = null;
+        e.stopImmediatePropagation();
+      } else if (e.code === 'KeyR' && current.phase === 'ended' && lastTackle) {
+        replay = createReplay(lastTackle);
+      }
+    },
+    { capture: true },
+  );
 
   function frame(now: number) {
     // The simulation is paused while the mouse is released (before the first click and while
     // settings are open): no time accumulates, so play resumes exactly where it stopped.
-    if (input.isLocked()) {
+    if (input.isLocked() && !replay) {
       accumulator += Math.min((now - lastTime) / 1000, MAX_STEPS_PER_FRAME * STEP_SECONDS);
     }
     const frameMs = now - lastTime;
     lastTime = now;
-    // A next-kick request counts only once the Return has ended; earlier ones are dropped.
-    if (input.takeNextReturnRequest() && current.phase === 'ended') {
+    // A next-kick request counts only once the Return has ended; earlier ones (and clicks during a
+    // replay) are dropped.
+    if (input.takeNextReturnRequest() && current.phase === 'ended' && !replay) {
+      // A next kick before the Tackle's aftermath is recorded clips what there is, without a replay.
+      if (pendingTackle) pendingTackle.bigHit = false;
+      clipPendingTackle();
       simulation.startNextReturn();
       current = simulation.snapshot();
       previous = current;
     }
     let stepMs = 0;
     let steps = 0;
-    while (accumulator >= STEP_SECONDS) {
+    while (accumulator >= STEP_SECONDS && !replay) {
       const stepStart = performance.now();
-      simulation.step(input.intent());
+      const events = simulation.step(input.intent());
       stepMs += performance.now() - stepStart;
       steps++;
       previous = current;
       current = simulation.snapshot();
       accumulator -= STEP_SECONDS;
+      for (const event of events) {
+        if (event.type === 'tackle') pendingTackle = { step: current.step, spot: event.spot, bigHit: false };
+        if (event.type === 'big-hit' && pendingTackle) pendingTackle.bigHit = true;
+      }
+      if (pendingTackle && current.step - pendingTackle.step >= Math.round(SECONDS_AFTER_HIT / STEP_SECONDS)) {
+        clipPendingTackle();
+      }
     }
 
+    // The replay advances only while the mouse is captured, like the simulation.
+    const replayed = replay?.advance(input.isLocked() ? frameMs / 1000 : 0) ?? null;
+    if (!replayed) replay = null;
+
     const alpha = accumulator / STEP_SECONDS;
-    const bodies = interpolateBodies(previous, current, alpha);
+    const bodies = replayed?.bodies ?? interpolateBodies(previous, current, alpha);
     const returner = bodies.find((b) => b.id === 'returner');
-    if (returner) {
+    if (replay) {
+      replay.placeCamera(renderer.camera);
+    } else if (returner) {
       cameraRig.place(renderer.camera, returner, input.heading(), input.pitch(), current);
     }
     // The Landing Marker shows only while the kick is in the air.
@@ -98,9 +148,9 @@ async function boot() {
       settings.landingMarker && current.ball.state === 'in-flight' ? current.landingMarker : null;
     renderer.draw(bodies, marker, {
       snapshot: current,
-      time: (previous.step + (current.step - previous.step) * alpha) * STEP_SECONDS,
+      time: replayed?.time ?? (previous.step + (current.step - previous.step) * alpha) * STEP_SECONDS,
     });
-    hud.update(current);
+    hud.update(current, replay !== null, lastTackle !== null);
     perfOverlay.frame(frameMs, stepMs, steps);
     requestAnimationFrame(frame);
   }

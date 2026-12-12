@@ -129,6 +129,8 @@ export interface ReturnResult {
   readonly returnYards: number;
   /** Where the Return ended, or null when it ended without a catch (a Muff). */
   readonly endSpot: Vec3 | null;
+  /** Whether the Return ended in a Big Hit (see BigHitEvent). */
+  readonly bigHit: boolean;
 }
 
 /** The kick has left the tee; the ball is in flight. */
@@ -183,6 +185,15 @@ export interface TackleEvent extends DefenderContact {
   readonly spot: Vec3;
 }
 
+/**
+ * A Tackle at or above `tuning.bigHitThreshold`: emitted right after its 'tackle' event, with the
+ * same contact speed and spot. The shell replays it automatically once the Return has ended.
+ */
+export interface BigHitEvent extends DefenderContact {
+  readonly type: 'big-hit';
+  readonly spot: Vec3;
+}
+
 /** The Return is over; the phase is now 'ended' until the next Return is started. */
 export interface ReturnEndedEvent extends ReturnResult {
   readonly type: 'return-ended';
@@ -196,6 +207,7 @@ export type SimulationEvent =
   | MuffEvent
   | BumpEvent
   | TackleEvent
+  | BigHitEvent
   | ReturnEndedEvent;
 
 /** Port for persisting the best Return across sessions. */

@@ -1,4 +1,9 @@
-import type { BodySnapshot, WorldSnapshot } from '../simulation';
+import type { BodySnapshot } from '../simulation';
+
+/** Anything with bodies by stable ID: a world snapshot or a recorded frame. */
+interface Bodies {
+  readonly bodies: readonly BodySnapshot[];
+}
 
 export interface InterpolatedBody {
   readonly id: string;
@@ -7,12 +12,12 @@ export interface InterpolatedBody {
 }
 
 /**
- * Blends two consecutive world snapshots for rendering between fixed steps.
+ * Blends two consecutive world snapshots (or recorded frames) for rendering between fixed steps.
  * `alpha` is 0 at `previous` and 1 at `current`. Bodies new in `current` are not blended.
  */
 export function interpolateBodies(
-  previous: WorldSnapshot,
-  current: WorldSnapshot,
+  previous: Bodies,
+  current: Bodies,
   alpha: number,
 ): InterpolatedBody[] {
   const before = new Map(previous.bodies.map((b) => [b.id, b]));

@@ -121,7 +121,7 @@ describe('Ragdolls on Tackle', () => {
     // The next Return plays out as usual, down to another Tackle and fresh ragdolls.
     runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
     const events = runUntil(sim, runDownfield, returnEnded);
-    expect(events.map((e) => e.type)).toEqual(['tackle', 'return-ended']);
+    expect(events.map((e) => e.type)).toEqual(['tackle', 'big-hit', 'return-ended']);
     expect(ragdollIds(sim.snapshot().bodies)).toEqual(RAGDOLL_IDS);
   });
 

@@ -8,8 +8,8 @@ Updated after every ticket. Branch: `v2` (from `dev`; local commits only, nothin
 |---|--------|--------|--------|---------------|
 | 01 | Fix the Defender's one-step stall | Done | 05d9aea | 81 |
 | 02 | Performance harness and F3 overlay | Done | 150a3e4 | 86 + 1 perf |
-| 03 | Solid characters, contact by touch | Done | (see git log) | 84 |
-| 04 | Big Hit and replay | Not started | | |
+| 03 | Solid characters, contact by touch | Done | 8a1df22 | 84 |
+| 04 | Big Hit and replay | Done | (see git log) | 87 |
 | 05 | Loose Ball and Recovery | Not started | | |
 | 06 | Kicking Team roster and Lanes | Not started | | |
 | 07 | Blockers: formation, drop-back, assignment, Hold | Not started | | |
@@ -31,8 +31,11 @@ Spec: `.scratch/v2/spec.md`. ADRs 0004 (classic kickoff) and 0005 (contact by to
 
 - **03**: The character controllers now block each other. **Each move applies immediately** (`setTranslation` plus propagating positions to colliders, instead of `setNextKinematic*`), so the next character sees it where it now is; otherwise closing players overlapped by up to 8 cm. Contact counts when capsule surfaces come within 0.1 m. Contact strength uses each character's velocity from *before* the step's moves, because being blocked cuts a step short and was making head-on Tackles read too soft. Capsules settle about 0.72 m apart. The perf test still averages about 0.1 ms per step. **Watch:** the order characters move in now matters, and every move calls the propagate step (22 calls a step at 11 on 11); ticket 08 measures it.
 
+- **04**: `bigHitThreshold` is 12 m/s of closing speed. A Defender at full speed into a standing Returner closes at about 7.5, an ordinary Tackle; running head-on into him closes at about 14, a Big Hit. A Big Hit emits `big-hit` after `tackle`, and the result gains `bigHit: boolean`. The recorder stays at 6 s, and a test shows 2 s after the hit it still holds the 3 s before. **Replay** (`src/shell/replay.ts`) copies the clip and draws through the same `interpolateBodies` and `renderer.draw` path as live play. It plays at 0.25× within ±0.5 s of the hit, with a camera orbiting the Tackle spot. The simulation doesn't step during a replay and the HUD is hidden. Any key skips; R replays the last Tackle. **Note:** pressing Enter within 2 s of a Big Hit skips straight to the next kick, so no automatic replay happens.
+
 ## Needs you (cannot be checked by tests)
 
+- Big Hit replay: the orbit radius and speed, the slow-motion window, the hand-back to normal play, and whether 12 m/s makes Big Hits rare enough.
 - Press F3 in the game and check that the performance overlay shows and updates.
 
 ## Open issues and decisions made along the way

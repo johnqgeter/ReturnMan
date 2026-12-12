@@ -20,7 +20,7 @@ describe('Catching', () => {
       expect(events[1]).toMatchObject({ type: 'muff', cause: 'landed-untouched' });
       expect(events[2]).toMatchObject({ type: 'return-ended', reason: 'muff', returnYards: 0 });
       expect(sim.snapshot().phase).toBe('ended');
-      expect(sim.snapshot().result).toEqual({ reason: 'muff', returnYards: 0, endSpot: null });
+      expect(sim.snapshot().result).toEqual({ reason: 'muff', returnYards: 0, endSpot: null, bigHit: false });
       expect(sim.snapshot().ball.state).toBe('landed');
     }
   });

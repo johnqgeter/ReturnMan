@@ -89,6 +89,13 @@ export interface Tuning {
    * a Tackle; below it, or before the catch, it is a Bump.
    */
   readonly tackleThreshold: number;
+  /**
+   * The Big Hit threshold, in m/s of contact strength like `tackleThreshold` (and above it): a
+   * Tackle at or above it is also a Big Hit and replays automatically. A Defender at full speed
+   * into a standing Returner (about 7.5) is not one; running into him head-on (about 14) is.
+   * Raise it to make Big Hits rarer.
+   */
+  readonly bigHitThreshold: number;
   /** How far a Bump shoves the Returner away from the Defender, in metres. */
   readonly bumpPushDistance: number;
   /** Time over which a Bump's shove is applied, in seconds. */
@@ -137,6 +144,7 @@ export const DEFAULT_TUNING: Tuning = {
   defenderTurnRateDegreesPerSecond: 240,
   defenderMaxLeadSeconds: 0.75,
   tackleThreshold: 4,
+  bigHitThreshold: 12,
   bumpPushDistance: 0.6,
   bumpPushSeconds: 0.15,
   defenderBumpRecoverySeconds: 0.6,

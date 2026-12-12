@@ -131,10 +131,10 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
    * Ends the Return. Pass the end spot for an end after a catch (Tackle spot, sideline crossing,
    * goal line), which is scored from the catch spot; pass null for a Muff, which scores zero.
    */
-  function endReturn(reason: ReturnEndReason, endSpot: Vec3 | null, events: SimulationEvent[]) {
+  function endReturn(reason: ReturnEndReason, endSpot: Vec3 | null, events: SimulationEvent[], bigHit = false) {
     phase = 'ended';
     const yards = endSpot && catchSpot ? returnYards(catchSpot, endSpot) : 0;
-    result = { reason, returnYards: yards, endSpot };
+    result = { reason, returnYards: yards, endSpot, bigHit };
     // Every finished Return competes for the best, a Muff's 0 included; the store is written
     // only when the best actually changes.
     if (bestReturn === null || yards > bestReturn) {
@@ -224,7 +224,9 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     if (phase === 'carrying' && contactSpeed >= tuning.tackleThreshold) {
       const spot = { x: r.x, y: 0, z: r.z };
       events.push({ type: 'tackle', contactSpeed, spot });
-      endReturn('tackle', spot, events);
+      const bigHit = contactSpeed >= tuning.bigHitThreshold;
+      if (bigHit) events.push({ type: 'big-hit', contactSpeed, spot });
+      endReturn('tackle', spot, events, bigHit);
       goLimp(defender, normal, contactSpeed);
     } else {
       events.push({ type: 'bump', contactSpeed });
