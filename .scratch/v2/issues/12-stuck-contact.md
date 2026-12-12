@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Decide and document the rule; recommended: a Defender who is still touching the ball carrier once his Bump recovery has ended wraps him up, which counts as a Tackle at that spot (a sustained contact is a takedown, not an endless shove)
-- [ ] A test reproduces the stuck case through the seam (a near-zero-speed contact that stays pressed) and shows the Return now ends
-- [ ] Remove the 40 s per-Return cap workaround in `outcomeFrequencies` if it's no longer needed
-- [ ] Existing Bump/Tackle/Big Hit tests still pass; perf unchanged
+- [x] Decide and document the rule; recommended: a Defender who is still touching the ball carrier once his Bump recovery has ended wraps him up, which counts as a Tackle at that spot (a sustained contact is a takedown, not an endless shove)
+- [x] A test reproduces the stuck case through the seam (a near-zero-speed contact that stays pressed) and shows the Return now ends
+- [x] Remove the 40 s per-Return cap workaround in `outcomeFrequencies` if it's no longer needed
+- [x] Existing Bump/Tackle/Big Hit tests still pass; perf unchanged

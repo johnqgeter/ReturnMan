@@ -222,7 +222,9 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
    * centres (impulse per unit mass), from `vr` and `vd`, the velocities they closed in at before
    * this step's moves. The ball carrier is tackled at or above the threshold; anything weaker, and
    * any contact while the Returner does not have the ball (before the catch or during a Loose
-   * Ball), is a Bump. A Defender recovering from a Bump makes no contact.
+   * Ball), is a Bump. A Defender recovering from a Bump makes no contact. One still touching the
+   * ball carrier once his recovery ends wraps him up: a Tackle at the current closing speed, so a
+   * gentle Bump that stays pressed ends the Return instead of wedging the Returner for good.
    */
   function resolveContact(defender: Defender, vr: Vec3, vd: Vec3, events: SimulationEvent[]) {
     const r = returner.position();
@@ -234,11 +236,13 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     if (nowTouching) touching.add(defender);
     else touching.delete(defender);
     // A held Defender is out of the chase: still solid, but his contact counts for nothing.
-    if (!firstTouch || defender.recovering() || held(defender) || pancaked.has(defender)) return;
+    if (!nowTouching || defender.recovering() || held(defender) || pancaked.has(defender)) return;
+    const wrapUp = !firstTouch;
+    if (wrapUp && phase !== 'carrying') return;
     // Straight down the line between centres; if they coincide, push the Returner upfield.
     const normal = distance > 1e-6 ? { x: apart.x / distance, z: apart.z / distance } : { x: 0, z: -1 };
     const contactSpeed = Math.max(0, (vd.x - vr.x) * normal.x + (vd.z - vr.z) * normal.z);
-    if (phase === 'carrying' && contactSpeed >= tuning.tackleThreshold) {
+    if (phase === 'carrying' && (wrapUp || contactSpeed >= tuning.tackleThreshold)) {
       const spot = { x: r.x, y: 0, z: r.z };
       events.push({ type: 'tackle', contactSpeed, spot });
       const bigHit = contactSpeed >= tuning.bigHitThreshold;

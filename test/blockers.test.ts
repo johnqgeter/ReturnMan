@@ -239,8 +239,7 @@ async function outcomeFrequencies(tuning: Partial<Tuning>, returns: number) {
   const outcomes: string[] = [];
   for (let r = 0; r < returns; r++) {
     const approach = approachTheBall();
-    // At most 40 s each: a Returner who only runs straight can end up wedged in a pile for good.
-    for (let i = 0; i < 40 / STEP_SECONDS && sim.snapshot().phase !== 'ended'; i++) {
+    while (sim.snapshot().phase !== 'ended') {
       const s = sim.snapshot();
       outcomes.push(...blocksIn(sim.step(s.phase === 'carrying' ? RUN_DOWNFIELD : approach(s))).map((b) => b.outcome));
     }

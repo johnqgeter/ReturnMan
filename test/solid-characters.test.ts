@@ -130,4 +130,25 @@ describe('Solid characters', () => {
     expect(returnerOf(sim.snapshot()).position.z).toBeGreaterThan(DEFENDER_START.z + 2);
     expect(sim.snapshot().phase).toBe('waiting-for-kick');
   });
+  it('a Defender still pressed against the ball carrier once his Bump recovery ends wraps him up', async () => {
+    // No contact is hard enough to Tackle and a Bump shoves nobody apart, so the two stay pressed together.
+    const tuning: Partial<Tuning> = { ...ONE_DEFENDER, tackleThreshold: 100, bigHitThreshold: 200, bumpPushDistance: 0 };
+    const sim = await createSimulation({ seed: 1, storage: createInMemoryBestReturnStore(), tuning });
+    runUntil(sim, approachTheBall(), (s) => s.phase === 'carrying');
+    const intoHim = (s: WorldSnapshot): ControlIntent => ({
+      heading: headingToward(returnerOf(s).position, defenderOf(s).position),
+      move: 0.3,
+      sprint: false,
+      juke: 'none',
+    });
+    const events = runUntil(sim, intoHim, (_s, e) => e.some((x) => x.type === 'bump'), 20);
+    const bumpedAt = returnerOf(sim.snapshot()).position;
+
+    events.push(...runUntil(sim, intoHim, (s) => s.phase === 'ended', DEFAULT_TUNING.defenderBumpRecoverySeconds + 0.5));
+
+    const tackle = events.find((e) => e.type === 'tackle') as Extract<SimulationEvent, { type: 'tackle' }>;
+    expect(tackle.contactSpeed).toBeLessThan(100);
+    expect(events.some((e) => e.type === 'big-hit')).toBe(false);
+    expect(Math.hypot(tackle.spot.x - bumpedAt.x, tackle.spot.z - bumpedAt.z)).toBeLessThan(1);
+  });
 });

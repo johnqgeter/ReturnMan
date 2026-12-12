@@ -1,6 +1,6 @@
 # ReturnMan v2: orchestration report
 
-**All 8 v2 tickets are built and committed** on the local branch `v2` (from `dev`), one commit per ticket. Nothing is pushed. There are 118 tests and 4 performance tests, all passing, and the type check and build pass. A full 11-on-11 Return averages **0.27 ms per simulation step**, against the 4 ms budget.
+**All 12 v2 tickets are built and committed** (8 planned, plus 09–12 added after your playtest) on the local branch `v2` (from `dev`), one commit per ticket. Nothing is pushed. There are 128 tests and 4 performance tests, all passing, and the type check and build pass. A full 11-on-11 Return averages **0.27 ms per simulation step**, against the 4 ms budget.
 
 **Nobody has played v2 in a browser yet.** Start with "Needs you" below. To play: `npm run dev`, open http://localhost:5173, and click to start. F3 shows performance; Esc opens settings, including the Defenders and Blockers checkboxes.
 
@@ -18,8 +18,8 @@
 | 08 | Block outcomes: Hold, Shed, Pancake | Done | 7729b4e | 118 + 4 perf |
 | 09 | Loose Ball out of bounds and Touchback | Done | 1bd7eb2 | 122 |
 | 10 | Re-blocking and Blocker recovery after a Shed | Done | 876a3aa | 124 |
-| 11 | Lead blocking | Done | (see git log) | 127 |
-| 12 | Stuck contact: a Defender pressed against the Returner | In progress | | |
+| 11 | Lead blocking | Done | 01c2aea | 127 |
+| 12 | Stuck contact: a Defender pressed against the Returner | Done | (see git log) | 128 + 4 perf |
 
 Dependencies:
 - 01 and 02 start immediately, in parallel.
@@ -53,12 +53,16 @@ Spec: `.scratch/v2/spec.md`. ADRs 0004 (classic kickoff) and 0005 (contact by to
 
 - **11**: Once the Returner has the ball, each idle Blocker targets a free Defender: the ones nearest a spot 5 yd ahead of the Returner, each claimed by the closest idle Blocker. He runs to a point `blockerLeadYards` (5) from the Returner toward that Defender, then straight at him, and touching him starts a normal Block. A Blocker with nobody left leads ahead on his own side, so the convoy fans out instead of clogging the Returner's path. A test confirms a straight run through 10 Blockers isn't stopped by them. **Measured:** Blocks per Return rose from 8.5 to 9.4, and average Return Yards from 14.5 to 15.8 for a scripted straight-line runner. Perf: 0.255 ms average. **Found:** a Defender who Bumps the Returner at almost no speed can stay pressed against him forever. Contact only counts on first touch, so the Return never ends. It happened in 2–5 of 80 scripted Returns. Ticket 12 fixes it.
 
+- **12**: **Wrap-up rule:** a free Defender (not recovering from a Bump, not Held, not Pancaked) who is still touching the ball carrier after their first step of contact makes a Tackle at that spot, at the current closing speed. That makes it a Big Hit only if genuinely above 12 m/s. **Added beyond the ticket:** a Held Defender freed while still touching the Returner also wraps him up at once. Before the catch, or during a Loose Ball, sustained touching still does nothing. A test that walks the Returner into a Defender with Tackles disabled used to never end; it now ends in a Tackle. Ticket 11's 40 s test cap is removed.
+
 ## Needs you (cannot be checked by tests)
 
 - Big Hit replay: the orbit radius and speed, the slow-motion window, the hand-back to normal play, and whether 12 m/s makes Big Hits rare enough.
 - Loose Ball cues: whether they read well, and whether 3 s and 0.5 m feel fair.
 - 11 Defenders: whether the Lanes, then the convergence on the ball, look like a real kickoff, and whether they're too hard to beat without Blockers (ticket 07).
 - Blockers: the uniform colour, the formation, the drop-back, how Holds look, and the new "Blockers" checkbox.
+- Lead blocking: whether the convoy is useful, and whether the 5 yd lead and the 1 s Hold buffer feel right.
+- Wrap-up Tackles: whether a Defender who stays stuck to you ending the Return after 0.6 s feels fair.
 - Shed and Pancake: whether 70 / 25 / 5 feels right, and how Pancakes look.
 - Press F3 in the game and check that the performance overlay shows and updates.
 
