@@ -34,8 +34,11 @@ const GRAVITY = -9.81;
 const KICK_LINE_Z = yardLineZ(100 - 35);
 /** The Defender lines up on the kick line a few metres to the side of the tee. */
 const DEFENDER_START_X = 4;
-/** Gap (beyond the capsules' radii) at which the Defender and the Returner count as touching. */
-const CONTACT_TOLERANCE = 0.1;
+/**
+ * Gap between two capsules' surfaces, in metres, at which the characters count as touching. It
+ * must exceed the controllers' offset (0.02), where solid capsules come to rest against each other.
+ */
+const TOUCH_DISTANCE = 0.1;
 /** Where a tackled Returner clutches the ball: in front of the ragdoll's torso, in its frame. */
 const BALL_ON_CHEST = { x: 0, y: 0.05, z: 0.22 };
 
@@ -195,29 +198,28 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   }
 
   /**
-   * Defender-Returner contact. The characters are kinematic capsules moved by character
-   * controllers, so Rapier reports no contact impulse between them; the controllers also ignore
-   * each other (CHARACTER_MOVEMENT_GROUPS) so neither clips the other's movement. Instead, when the
-   * capsules first touch, the contact strength is their closing speed along the line between
-   * their centres over this step (impulse per unit mass). The ball carrier is tackled at or above
-   * the threshold; anything weaker, and any contact before the catch (a Defender may not tackle a
-   * Returner without the ball), is a Bump. A Defender recovering from a Bump makes no contact.
+   * Defender-Returner contact (ADR 0005). The characters are solid: their controllers block each
+   * other, so the capsules stop just apart and never overlap. Contact happens when the capsules
+   * first come within TOUCH_DISTANCE of each other. Rapier reports no contact impulse between
+   * kinematic capsules, so the strength is their closing speed along the line between their
+   * centres (impulse per unit mass), from `vr` and `vd`, the velocities they closed in at before
+   * this step's moves. The ball carrier is tackled at or above the threshold; anything weaker, and
+   * any contact before the catch (a Defender may not tackle a Returner without the ball), is a
+   * Bump. A Defender recovering from a Bump makes no contact.
    */
-  function resolveContact(defender: Defender, events: SimulationEvent[]) {
+  function resolveContact(defender: Defender, vr: Vec3, vd: Vec3, events: SimulationEvent[]) {
     const r = returner.position();
     const d = defender.position();
     const apart = { x: r.x - d.x, z: r.z - d.z };
     const distance = Math.hypot(apart.x, apart.z);
     const nowTouching =
-      distance <= 2 * CHARACTER_RADIUS + CONTACT_TOLERANCE &&
+      distance <= 2 * CHARACTER_RADIUS + TOUCH_DISTANCE &&
       Math.abs(r.y - d.y) < 2 * (CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS);
     const firstTouch = nowTouching && !touching;
     touching = nowTouching;
     if (!firstTouch || defender.recovering()) return;
     // Straight down the line between centres; if they coincide, push the Returner upfield.
     const normal = distance > 1e-6 ? { x: apart.x / distance, z: apart.z / distance } : { x: 0, z: -1 };
-    const vr = returner.velocity();
-    const vd = defender.velocity();
     const contactSpeed = Math.max(0, (vd.x - vr.x) * normal.x + (vd.z - vr.z) * normal.z);
     if (phase === 'carrying' && contactSpeed >= tuning.tackleThreshold) {
       const spot = { x: r.x, y: 0, z: r.z };
@@ -258,6 +260,9 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         landingMarker = predictLanding(tee, velocity, GRAVITY, STEP_SECONDS);
         events.push({ type: 'kick-launched' });
       }
+      // Contact strength uses the velocities the characters closed in at, before this step's
+      // moves: a solid character stopped by the other would otherwise clip the closing speed.
+      const closing = { returner: returner.velocity(), defender: defender?.velocity() };
       // A ragdolled character is limp: its capsule neither moves nor takes control.
       const juked = ragdolls ? null : returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
       if (juked) events.push(juked);
@@ -314,7 +319,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         else if (touchdown) endReturn('touchdown', touchdown, events);
       }
       if (phase === 'ball-in-flight' || phase === 'carrying') {
-        if (defender) resolveContact(defender, events);
+        if (defender) resolveContact(defender, closing.returner, closing.defender!, events);
       } else {
         touching = false;
       }
@@ -347,6 +352,9 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       returner.reset();
       defender?.reset();
       ball.reset();
+      // Move the capsules to their starting spots now, not at the next world step: the solid
+      // characters' first movement queries would otherwise still find them piled up at the Tackle.
+      world.propagateModifiedBodyPositionsToColliders();
       phase = 'waiting-for-kick';
       returnStartStep = stepCount;
       landingMarker = null;

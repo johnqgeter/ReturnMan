@@ -19,16 +19,11 @@ function groups(membership: number, filter: number): number {
  */
 export const BALL_GROUPS = groups(BALL, GROUND);
 
-/** Characters collide with the ground, terrain and each other, never with the ball. */
-export const CHARACTER_GROUPS = groups(CHARACTER, 0xffff & ~BALL);
-
 /**
- * Groups for a character controller's movement queries: characters walk on the ground and
- * terrain but pass through each other. Defender–Returner contact is decided by the simulation's
- * contact rule (Bump or Tackle) from the capsules' positions and velocities, not by the
- * controllers blocking each other, so a contact's closing speed is never clipped by a block.
+ * Characters collide with the ground, terrain and each other, never with the ball. Their
+ * character controllers query with these groups too, so nobody passes through anybody (ADR 0005).
  */
-export const CHARACTER_MOVEMENT_GROUPS = groups(CHARACTER, 0xffff & ~BALL & ~CHARACTER);
+export const CHARACTER_GROUPS = groups(CHARACTER, 0xffff & ~BALL);
 
 /**
  * Ragdoll parts (after a Tackle) collide with the ground, terrain and the other character's

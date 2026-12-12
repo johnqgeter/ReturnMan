@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { CHARACTER_GROUPS, CHARACTER_MOVEMENT_GROUPS } from './collision-groups';
+import { CHARACTER_GROUPS } from './collision-groups';
 import type { MovingBody } from './moving-body';
 import { CHARACTER_HALF_HEIGHT, CHARACTER_RADIUS } from './returner';
 import type { Tuning } from './tuning';
@@ -49,7 +49,8 @@ export function createDefender(
   tuning: Tuning,
   start: { x: number; z: number },
 ): Defender {
-  const home = { x: start.x, y: CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS, z: start.z };
+  // Standing the controller offset clear of the ground, like the Returner's start spot.
+  const home = { x: start.x, y: CHARACTER_HALF_HEIGHT + CHARACTER_RADIUS + CONTROLLER_OFFSET, z: start.z };
   const upfield = Math.PI;
   const body = world.createRigidBody(
     rapier.RigidBodyDesc.kinematicPositionBased()
@@ -82,14 +83,16 @@ export function createDefender(
       collider,
       { x: horizontal.x * stepSeconds, y: verticalSpeed * stepSeconds, z: horizontal.z * stepSeconds },
       undefined,
-      CHARACTER_MOVEMENT_GROUPS,
+      CHARACTER_GROUPS,
     );
     const moved = controller.computedMovement();
     grounded = controller.computedGrounded();
     const at = body.translation();
-    body.setNextKinematicTranslation({ x: at.x + moved.x, y: at.y + moved.y, z: at.z + moved.z });
     if (Math.hypot(horizontal.x, horizontal.z) > 0) heading = Math.atan2(horizontal.x, horizontal.z);
-    body.setNextKinematicRotation(yawRotation(heading));
+    // Moved now rather than at the world step, so the next character's controller sees him here.
+    body.setTranslation({ x: at.x + moved.x, y: at.y + moved.y, z: at.z + moved.z }, true);
+    body.setRotation(yawRotation(heading), true);
+    world.propagateModifiedBodyPositionsToColliders();
     velocity = { x: moved.x / stepSeconds, y: moved.y / stepSeconds, z: moved.z / stepSeconds };
   }
 
@@ -129,9 +132,7 @@ export function createDefender(
     recovering: () => recoveryStepsLeft > 0,
     reset() {
       body.setTranslation(home, true);
-      body.setNextKinematicTranslation(home);
       body.setRotation(yawRotation(upfield), true);
-      body.setNextKinematicRotation(yawRotation(upfield));
       verticalSpeed = 0;
       grounded = false;
       heading = upfield;

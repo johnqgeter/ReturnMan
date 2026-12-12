@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { CHARACTER_GROUPS, CHARACTER_MOVEMENT_GROUPS } from './collision-groups';
+import { CHARACTER_GROUPS } from './collision-groups';
 import { yardLineZ } from './field';
 import type { Tuning } from './tuning';
 import type { MovingBody } from './moving-body';
@@ -13,9 +13,13 @@ export const CHARACTER_RADIUS = 0.35;
 export const CHARACTER_HALF_HEIGHT = 0.55;
 const RADIUS = CHARACTER_RADIUS;
 const HALF_HEIGHT = CHARACTER_HALF_HEIGHT;
-/** Capsule centre at the start of every Return: standing on the Returner's own 5-yard line. */
-const START = { x: 0, y: HALF_HEIGHT + RADIUS, z: yardLineZ(5) };
 const CONTROLLER_OFFSET = 0.02;
+/**
+ * Capsule centre at the start of every Return: standing on the Returner's own 5-yard line, the
+ * controller offset clear of the ground, where the controller keeps a grounded capsule. A capsule
+ * reset touching the ground can be nudged sideways on its first step.
+ */
+const START = { x: 0, y: HALF_HEIGHT + RADIUS + CONTROLLER_OFFSET, z: yardLineZ(5) };
 const DEGREES = Math.PI / 180;
 
 export interface Returner {
@@ -112,15 +116,18 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
           z: (Math.cos(intent.heading) * speed + right.z * strafeSpeed) * stepSeconds + right.z * cut + shoved.z,
         },
         undefined,
-        CHARACTER_MOVEMENT_GROUPS,
+        CHARACTER_GROUPS,
       );
       const moved = controller.computedMovement();
       grounded = controller.computedGrounded();
       const at = body.translation();
-      body.setNextKinematicTranslation({ x: at.x + moved.x, y: at.y + moved.y, z: at.z + moved.z });
+      // Moved now rather than at the world step, so the next character's controller sees the
+      // Returner here.
+      body.setTranslation({ x: at.x + moved.x, y: at.y + moved.y, z: at.z + moved.z }, true);
+      body.setRotation(yawRotation(intent.heading), true);
+      world.propagateModifiedBodyPositionsToColliders();
       heading = intent.heading;
       velocity = { x: moved.x / stepSeconds, y: moved.y / stepSeconds, z: moved.z / stepSeconds };
-      body.setNextKinematicRotation(yawRotation(intent.heading));
       return juked;
     },
     shove(direction, stepSeconds) {
@@ -130,9 +137,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
     },
     reset() {
       body.setTranslation(START, true);
-      body.setNextKinematicTranslation(START);
       body.setRotation(yawRotation(0), true);
-      body.setNextKinematicRotation(yawRotation(0));
       verticalSpeed = 0;
       grounded = false;
       heading = 0;
