@@ -12,9 +12,11 @@ export interface Settings {
   defenders: boolean;
   /** Include the Blockers. Off is a testing aid for trying out the coverage with no blocking. */
   blockers: boolean;
+  /** Keep the performance overlay (also toggled with F3) on from page load. */
+  perfOverlay: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { landingMarker: true, mouseSensitivity: 1, defenders: true, blockers: true };
+export const DEFAULT_SETTINGS: Settings = { landingMarker: true, mouseSensitivity: 1, defenders: true, blockers: true, perfOverlay: false };
 export const MIN_SENSITIVITY = 0.25;
 export const MAX_SENSITIVITY = 3;
 
@@ -43,6 +45,7 @@ export function loadSettings(): Settings {
         : DEFAULT_SETTINGS.mouseSensitivity,
     defenders: typeof saved.defenders === 'boolean' ? saved.defenders : DEFAULT_SETTINGS.defenders,
     blockers: typeof saved.blockers === 'boolean' ? saved.blockers : DEFAULT_SETTINGS.blockers,
+    perfOverlay: typeof saved.perfOverlay === 'boolean' ? saved.perfOverlay : DEFAULT_SETTINGS.perfOverlay,
   };
 }
 
@@ -125,6 +128,14 @@ export function createSettingsPanel(
   blockers.addEventListener('change', () => update({ blockers: blockers.checked }));
   blockersRow.append(blockers, ' Blockers (untick to test the coverage without blocking; restarts the Return)');
 
-  panel.append(title, markerRow, sensRow, defendersRow, blockersRow);
+  const perfRow = document.createElement('label');
+  perfRow.className = 'settings-row';
+  const perf = document.createElement('input');
+  perf.type = 'checkbox';
+  perf.checked = settings.perfOverlay;
+  perf.addEventListener('change', () => update({ perfOverlay: perf.checked }));
+  perfRow.append(perf, ' Performance overlay (F3); hitches over 100 ms are also logged to the console');
+
+  panel.append(title, markerRow, sensRow, defendersRow, blockersRow, perfRow);
   return { element: panel };
 }

@@ -32,7 +32,7 @@ async function boot() {
   const renderer = createRenderer(document.body);
   const cameraRig = createCameraRig();
   const hud = createHud(document.body);
-  const perfOverlay = createPerfOverlay(document.body);
+  const perfOverlay = createPerfOverlay(document.body, settings.perfOverlay);
   const looseBallCues = createLooseBallCues(document.body);
   // Losing pointer lock (Esc, or the browser releasing it) after play has begun opens settings.
   // Clicking outside the panel re-locks; clicks inside it stay in the panel.
@@ -50,6 +50,7 @@ async function boot() {
     const teamsChanged = next.defenders !== settings.defenders || next.blockers !== settings.blockers;
     settings = next;
     input.setSensitivity(settings.mouseSensitivity);
+    perfOverlay.setVisible(settings.perfOverlay);
     // Toggling the Defenders or the Blockers rebuilds the simulation with a fresh Return (testing aid).
     if (teamsChanged) {
       void newSimulation().then((rebuilt) => {
@@ -118,10 +119,13 @@ async function boot() {
     }
     let stepMs = 0;
     let steps = 0;
+    let maxStepMs = 0;
     while (accumulator >= STEP_SECONDS && !replay) {
       const stepStart = performance.now();
       const events = simulation.step(input.intent());
-      stepMs += performance.now() - stepStart;
+      const thisStepMs = performance.now() - stepStart;
+      stepMs += thisStepMs;
+      maxStepMs = Math.max(maxStepMs, thisStepMs);
       steps++;
       previous = current;
       current = simulation.snapshot();
@@ -159,7 +163,13 @@ async function boot() {
     const ball = bodies.find((b) => b.id === 'ball');
     looseBallCues.update(renderer.camera, current.phase === 'loose-ball' && !replay && ball ? ball.position : null);
     hud.update(current, replay !== null, lastTackle !== null);
-    perfOverlay.frame(frameMs, stepMs, steps);
+    perfOverlay.frame({
+      frameMs,
+      stepMs,
+      steps,
+      maxStepMs,
+      context: `phase ${current.phase}, ${current.bodies.length} bodies${replay ? ', replaying' : ''}`,
+    });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

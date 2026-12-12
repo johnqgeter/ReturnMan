@@ -15,7 +15,7 @@ interface CameraPose {
 
 const THIRD_PERSON: CameraPose = { distance: 6, height: 1.6, side: 0, lookAhead: 4 };
 // Far enough back that the Returner's whole body, feet included, stays in frame.
-const OVER_THE_SHOULDER: CameraPose = { distance: 3.2, height: 0.9, side: 0.65, lookAhead: 6 };
+const OVER_THE_SHOULDER: CameraPose = { distance: 4.2, height: 1.1, side: 0.65, lookAhead: 6 };
 const MIN_CAMERA_Y = 0.4;
 /** How long the camera's look swings toward a Loose Ball and back, in seconds. */
 const NUDGE_SECONDS = 1.2;
