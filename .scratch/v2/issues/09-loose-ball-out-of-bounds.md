@@ -6,6 +6,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] A Loose Ball whose centre crosses a sideline on the field of play ends the Return, reason `out-of-bounds`, 0 Return Yards, end spot at the crossing
-- [ ] A Loose Ball leaving the own end zone (end line, or a sideline while inside the end zone) ends the Return, reason `touchback`, 0 Return Yards; HUD label "Touchback"
-- [ ] Tests through the seam for both (stage a Muff with a kick and roll that leaves the field; tuning such as a lower `looseBallRollDamping` is fine), plus determinism
+- [x] A Loose Ball whose centre crosses a sideline on the field of play ends the Return, reason `out-of-bounds`, 0 Return Yards, end spot at the crossing
+- [x] A Loose Ball leaving the own end zone (end line, or a sideline while inside the end zone) ends the Return, reason `touchback`, 0 Return Yards; HUD label "Touchback"
+- [x] Tests through the seam for both (stage a Muff with a kick and roll that leaves the field; tuning such as a lower `looseBallRollDamping` is fine), plus determinism

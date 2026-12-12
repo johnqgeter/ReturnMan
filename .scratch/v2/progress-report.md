@@ -16,7 +16,7 @@
 | 06 | Kicking Team roster and Lanes | Done | 887a4f7 | 104 |
 | 07 | Blockers: formation, drop-back, assignment, Hold | Done | 34e58cb | 114 |
 | 08 | Block outcomes: Hold, Shed, Pancake | Done | 7729b4e | 118 + 4 perf |
-| 09 | Loose Ball out of bounds and Touchback | In progress | | |
+| 09 | Loose Ball out of bounds and Touchback | Done | (see git log) | 122 |
 | 10 | Re-blocking and Blocker recovery after a Shed | Not started | | |
 | 11 | Lead blocking | Not started | | |
 
@@ -45,6 +45,8 @@ Spec: `.scratch/v2/spec.md`. ADRs 0004 (classic kickoff) and 0005 (contact by to
 - **07**: `blocker-1..10` stand in a front row of 6 on the 45 and a back row of 4 on the 30, 8 yd apart. Their Ratings come from `returnTeamProfile` on their own random stream, so a seed's kick and Defenders are unchanged. Defenders and Blockers now share the capsule and controller code in `character.ts`. **Behaviour:** on the kick, Blockers drop straight back 15 yd. Each step, free Blockers are paired with Defenders within 12 yd, closest pair first, with no double-teams; a Block starts on touch. **Hold:** a held Defender stands still and makes no contact for 2.5 s, then resumes the chase while his Blocker picks a new target. The snapshot lists active `blocks`, and a `block` event fires when one starts. **Blockers are on by default**, so many older tests now pass `blockerCount: 0`. **Perf, 11 on 11:** 0.223 ms average and 1.78 ms worst per step. All 5 measured Returns ended in a Tackle, with 7–11 Blocks each.
 
 - **08**: Each Block is decided by one roll from its own seeded random stream. With `edge` = (Defender strength / Blocker strength)², the Shed odds are 0.25 × edge, the Pancake odds are 0.05 / edge, and anything else is a Hold, about 70% at equal strength. **Shed:** a 0.6 s struggle, then he's back in the chase. **Pancake:** the Defender goes limp at once and is out of the Return: no pursuit, contact or Recovery, and no replay. Events: `block {outcome}`, `shed` and `pancake`. **Measured:** over 40 seeded Returns (329 Blocks), the split was 71% Hold, 25% Shed and 4% Pancake, within 3 standard deviations of the odds. A separate test confirms strength Ratings shift the odds. **Perf:** 11 on 11 averages 0.27 ms per step. The Pancake stress case (80% Pancake odds, up to 10 limp bodies) averages 0.8 ms, but single steps spike to 5–10 ms, probably Rapier settling a pile of limp bodies. That's acceptable at the real 5% odds, so no cap was added. **Note:** these odds tests add about 15 s to `npm test`, which now takes about 20 s.
+
+- **09**: While the ball is loose, the sideline and end-line checks now also run on the ball. A crossing at or behind your own goal line ends the Return as a `touchback`; anywhere else it's `out-of-bounds`, with the end spot at the crossing. Both score 0, since there is no Possession Spot after a Muff. **Side effect:** many kicks land near the goal line, so a Muffed ball often rolls out the back, and **many Muffs now end as Touchbacks.** The seed-3 Turnover test needed a shorter kick because of it. Revisit kick depth or roll damping after playing.
 
 ## Needs you (cannot be checked by tests)
 

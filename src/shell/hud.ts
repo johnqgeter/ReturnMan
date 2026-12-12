@@ -5,6 +5,7 @@ const END_REASON_LABELS: Record<ReturnEndReason, string> = {
   muff: 'Muff',
   turnover: 'Turnover',
   'out-of-bounds': 'Out of bounds',
+  touchback: 'Touchback',
   safety: 'Safety',
   touchdown: 'Touchdown!',
   tackle: 'Tackled',

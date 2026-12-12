@@ -147,13 +147,13 @@ export interface BlockSnapshot {
  * - 'tackle': a Defender's contact with the ball carrier was strong enough to be a Tackle; the end
  *   spot is the Tackle spot (see TackleEvent).
  */
-export type ReturnEndReason = 'muff' | 'turnover' | 'out-of-bounds' | 'safety' | 'touchdown' | 'tackle';
+export type ReturnEndReason = 'muff' | 'turnover' | 'out-of-bounds' | 'touchback' | 'safety' | 'touchdown' | 'tackle';
 
 export interface ReturnResult {
   readonly reason: ReturnEndReason;
-  /** Whole-number Return Yards (a Muff or a Turnover always scores 0; can be negative). */
+  /** Whole-number Return Yards (any end after a Muff without a Recovery scores 0; can be negative). */
   readonly returnYards: number;
-  /** Where the Return ended, or null when the Returner never had the ball (a Muff or a Turnover). */
+  /** Where the Return ended, or null for a Muff or a Turnover; a Loose Ball out of bounds ends where it crossed. */
   readonly endSpot: Vec3 | null;
   /** Whether the Return ended in a Big Hit (see BigHitEvent). */
   readonly bigHit: boolean;

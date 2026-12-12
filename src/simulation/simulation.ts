@@ -135,9 +135,8 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   const collisionEvents = new RAPIER.EventQueue(true);
 
   /**
-   * Ends the Return. Pass the end spot for an end after the Returner gained possession (Tackle
-   * spot, sideline crossing, goal line), which is scored from the Possession Spot; pass null for a
-   * Muff or a Turnover, which score zero.
+   * Ends the Return at `endSpot` (Tackle spot, sideline or goal line crossing), or null for a Muff
+   * or a Turnover. Scored from the Possession Spot; without one (a Loose Ball ending) it scores zero.
    */
   function endReturn(reason: ReturnEndReason, endSpot: Vec3 | null, events: SimulationEvent[], bigHit = false) {
     phase = 'ended';
@@ -447,6 +446,12 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       const touchedGround = ball.afterStep(collisionEvents);
       // Before the kick's own checks, so a Loose Ball's window starts on the step after the Muff.
       if (phase === 'loose-ball') recoverLooseBall(events);
+      if (phase === 'loose-ball') {
+        const after = ball.snapshot().position;
+        const out = sidelineCrossing(ballBefore, after) ?? endLineCrossing(ballBefore, after);
+        // Judged like a Safety: out of the own end zone (goal line included) is a Touchback.
+        if (out) endReturn(out.z <= FIELD.ownGoalLineZ ? 'touchback' : 'out-of-bounds', out, events);
+      }
       if (phase === 'ball-in-flight') {
         const flying = ball.snapshot();
         const zone = catchZoneCentre(returner.position(), returner.heading(), tuning);
@@ -598,8 +603,8 @@ function drawRatings(profile: TeamProfile, seed: number): () => Ratings {
 }
 
 /**
- * Where the Returner went out of bounds this step, if they did: the point on the sideline where
- * their capsule centre crossed it (y = 0), found by interpolating between the centre before and
+ * Where the Returner (or a Loose Ball) went out of bounds this step, if they did: the point on the
+ * sideline where their centre crossed it (y = 0), found by interpolating between the centre before and
  * after the step. Null while the centre is still on or inside both sidelines.
  */
 function sidelineCrossing(before: Vec3, after: Vec3): Vec3 | null {
@@ -625,10 +630,10 @@ function goalLineCrossing(before: Vec3, after: Vec3): Vec3 | null {
 const OWN_END_LINE_Z = FIELD.ownGoalLineZ - FIELD.endZoneDepth;
 
 /**
- * Where the Returner ran out the back of their own end zone this step, if they did: the point on
- * the own end line where their capsule centre crossed it (y = 0), interpolated across the step.
- * That is a safety (as is going out a sideline inside the own end zone); Return Yards are measured
- * to the crossing spot, so they are negative.
+ * Where the Returner (or a Loose Ball) went out the back of their own end zone this step, if they
+ * did: the point on the own end line where their centre crossed it (y = 0), interpolated across
+ * the step. For the Returner that is a safety (as is going out a sideline inside the own end zone);
+ * Return Yards are measured to the crossing spot, so they are negative. For a Loose Ball, a Touchback.
  */
 function endLineCrossing(before: Vec3, after: Vec3): Vec3 | null {
   if (after.z > OWN_END_LINE_Z) return null;

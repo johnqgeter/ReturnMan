@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSimulation, DEFAULT_TUNING, IDLE_INTENT, STEP_SECONDS, type ControlIntent, type SimulationEvent, type Tuning, type WorldSnapshot } from '../src/simulation';
+import { createSimulation, DEFAULT_TUNING, FIELD, IDLE_INTENT, STEP_SECONDS, type ControlIntent, type ReturnEndedEvent, type SimulationEvent, type Tuning, type WorldSnapshot } from '../src/simulation';
 import {
   chaseTheLooseBall,
   ignoreTheBall,
@@ -84,8 +84,9 @@ describe('Loose Ball', () => {
 
   it('a Defender who reaches the Loose Ball first makes it a Turnover: zero Return Yards', async () => {
     for (const seed of [1, 2, 3]) {
-      // A long window, so the Defender always gets there while the Returner walks away.
-      const sim = await newSimulation(seed, { tuning: { looseBallSeconds: 10 } });
+      // A long window, so the Defender always gets there while the Returner walks away; a short
+      // kick, so the ball does not roll out of the end zone first.
+      const sim = await newSimulation(seed, { tuning: { looseBallSeconds: 10, kickDistanceYards: { min: 55, max: 55 } } });
 
       const events = runUntil(sim, ignoreTheBall, returnEnded, 20);
 
@@ -127,6 +128,55 @@ describe('Loose Ball', () => {
     }
 
     expect(await scramble()).toEqual(await scramble());
+  });
+
+  // Seed 7 with a wide kick lands the ball near the right sideline; a low roll damping lets it roll out.
+  const rollingOut = (kickYards: number): Partial<Tuning> => ({
+    kickingTeamSize: 0,
+    looseBallSeconds: 10,
+    looseBallRollDamping: 0.05,
+    kickLateralSpreadYards: 26,
+    kickDistanceYards: { min: kickYards, max: kickYards },
+  });
+
+  it('a Loose Ball rolling over a sideline on the field of play ends the Return out of bounds: zero Return Yards', async () => {
+    const sim = await newSimulation(7, { tuning: rollingOut(45) });
+
+    const events = runUntil(sim, ignoreTheBall, returnEnded);
+
+    expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff', 'return-ended']);
+    expect(events[2]).toMatchObject({ reason: 'out-of-bounds', returnYards: 0, endSpot: { x: FIELD.width / 2, y: 0 } });
+    expect((events[2] as ReturnEndedEvent).endSpot!.z).toBeGreaterThan(FIELD.ownGoalLineZ);
+  });
+
+  it('a Loose Ball rolling over the end line out of the own end zone is a Touchback: zero Return Yards', async () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = await newSimulation(seed, { tuning: { ...rollingOut(74), kickLateralSpreadYards: 0 } });
+
+      const events = runUntil(sim, ignoreTheBall, returnEnded);
+
+      expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff', 'return-ended']);
+      expect(events[2]).toMatchObject({ reason: 'touchback', returnYards: 0, endSpot: { y: 0, z: FIELD.ownGoalLineZ - FIELD.endZoneDepth } });
+    }
+  });
+
+  it('a Loose Ball rolling over a sideline inside the own end zone is a Touchback too', async () => {
+    const sim = await newSimulation(7, { tuning: rollingOut(66) });
+
+    const events = runUntil(sim, ignoreTheBall, returnEnded);
+
+    expect(events.map((e) => e.type)).toEqual(['kick-launched', 'muff', 'return-ended']);
+    expect(events[2]).toMatchObject({ reason: 'touchback', returnYards: 0, endSpot: { x: FIELD.width / 2, y: 0 } });
+    expect((events[2] as ReturnEndedEvent).endSpot!.z).toBeLessThan(FIELD.ownGoalLineZ);
+  });
+
+  it('the same seed and inputs give the same Loose Ball out of bounds', async () => {
+    async function rollOut() {
+      const sim = await newSimulation(7, { tuning: rollingOut(66) });
+      return runUntil(sim, ignoreTheBall, returnEnded);
+    }
+
+    expect(await rollOut()).toEqual(await rollOut());
   });
 
   it('the next Return clears the Possession Spot from a Recovery', async () => {
