@@ -63,17 +63,21 @@ export function createDefender(
     body,
   );
   const controller = world.createCharacterController(CONTROLLER_OFFSET);
-  controller.enableSnapToGround(tuning.maxStepHeight);
+  // No snap-to-ground: it parks the capsule right at the controller offset, where every step's
+  // cast grazes the flat ground and trims the move; gravity brings the capsule down instead.
   controller.enableAutostep(tuning.maxStepHeight, CHARACTER_RADIUS / 2, false);
 
   const topSpeed = Math.max(0, tuning.sprintSpeed - tuning.defenderSpeedBelowSprint);
   let verticalSpeed = 0;
+  let grounded = false;
   let heading = upfield;
   let velocity: Vec3 = { x: 0, y: 0, z: 0 };
   let recoveryStepsLeft = 0;
 
   function move(horizontal: { x: number; z: number }, stepSeconds: number, gravity: number) {
-    verticalSpeed += gravity * stepSeconds;
+    // Gravity only while airborne. Pushing a grounded capsule down into flat ground makes Rapier's
+    // slope handling drop the whole step's movement now and then (a one-step stall).
+    verticalSpeed = grounded ? 0 : verticalSpeed + gravity * stepSeconds;
     controller.computeColliderMovement(
       collider,
       { x: horizontal.x * stepSeconds, y: verticalSpeed * stepSeconds, z: horizontal.z * stepSeconds },
@@ -81,7 +85,7 @@ export function createDefender(
       CHARACTER_MOVEMENT_GROUPS,
     );
     const moved = controller.computedMovement();
-    if (controller.computedGrounded()) verticalSpeed = 0;
+    grounded = controller.computedGrounded();
     const at = body.translation();
     body.setNextKinematicTranslation({ x: at.x + moved.x, y: at.y + moved.y, z: at.z + moved.z });
     if (Math.hypot(horizontal.x, horizontal.z) > 0) heading = Math.atan2(horizontal.x, horizontal.z);
@@ -129,6 +133,7 @@ export function createDefender(
       body.setRotation(yawRotation(upfield), true);
       body.setNextKinematicRotation(yawRotation(upfield));
       verticalSpeed = 0;
+      grounded = false;
       heading = upfield;
       velocity = { x: 0, y: 0, z: 0 };
       recoveryStepsLeft = 0;

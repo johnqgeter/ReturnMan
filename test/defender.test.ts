@@ -89,28 +89,35 @@ describe('Defender pursuit', () => {
   });
 });
 
-/** The Defender's fastest single step over a second of chasing a Returner standing still, in m/s. */
-async function defenderTopSpeed(tuning: Partial<Tuning> = {}) {
-  const sim = await newSimulation(1, tuning);
-  runUntil(sim, () => IDLE_INTENT, (_s, events) => events.some((e) => e.type === 'kick-launched'));
-  let fastest = 0;
+/**
+ * The Defender's slowest and fastest single steps, in m/s, while he chases a Returner who sprints
+ * away from a head start on the flat field, so he runs flat out for the whole time.
+ */
+async function defenderStepSpeeds(tuning: Partial<Tuning> = {}) {
+  const sim = await newSimulation(1, { kickDelaySeconds: 12, kickHangTimeSeconds: { min: 10, max: 10 }, ...tuning });
+  runUntil(sim, goTo({ x: 2, z: KICK_LINE_Z + 12 }), (_s, events) => events.some((e) => e.type === 'kick-launched'));
+  const speeds: number[] = [];
   let from = defenderOf(sim.snapshot()).position;
-  for (let i = 0; i < 60; i++) {
-    sim.step(IDLE_INTENT);
+  for (let i = 0; i < 4 / STEP_SECONDS; i++) {
+    sim.step(straightDownfield(1, true)());
     const to = defenderOf(sim.snapshot()).position;
-    fastest = Math.max(fastest, Math.hypot(to.x - from.x, to.z - from.z) / STEP_SECONDS);
+    speeds.push(Math.hypot(to.x - from.x, to.z - from.z) / STEP_SECONDS);
     from = to;
   }
-  return fastest;
+  return { slowest: Math.min(...speeds), fastest: Math.max(...speeds) };
 }
 
 describe('Defender speed', () => {
-  it("runs at about 7.5 m/s, two below the Returner's sprint", async () => {
-    expect(await defenderTopSpeed()).toBeCloseTo(7.5, 1);
+  it("runs at 7.5 m/s, two below the Returner's sprint, on every step", async () => {
+    const speeds = await defenderStepSpeeds();
+    expect(speeds.slowest).toBeGreaterThan(7.45);
+    expect(speeds.fastest).toBeLessThan(7.55);
   });
 
-  it('runs at the tuned top speed', async () => {
-    expect(await defenderTopSpeed({ defenderSpeedBelowSprint: 4 })).toBeCloseTo(5.5, 1);
+  it('runs at the tuned top speed on every step', async () => {
+    const speeds = await defenderStepSpeeds({ defenderSpeedBelowSprint: 4 });
+    expect(speeds.slowest).toBeGreaterThan(5.45);
+    expect(speeds.fastest).toBeLessThan(5.55);
   });
 });
 
@@ -160,15 +167,11 @@ async function defenderFastestTurn(tuning: Partial<Tuning> = {}) {
   return { facing: fastestFacing, travel: fastestTravel };
 }
 
-// The character controller trims a step's movement slightly where the ground changes, nudging the
-// measured direction of travel by a fraction of a degree, so travel gets a little slack.
-const TRAVEL_SLACK_DEGREES_PER_SECOND = 10;
-
 describe('Defender turning', () => {
   it('turns no faster than 240 degrees a second when the Returner cuts', async () => {
     const turn = await defenderFastestTurn();
     expect(turn.facing).toBeLessThanOrEqual(240 + 1);
-    expect(turn.travel).toBeLessThanOrEqual(240 + TRAVEL_SLACK_DEGREES_PER_SECOND);
+    expect(turn.travel).toBeLessThanOrEqual(240 + 1);
     // He does turn, at full rate, to follow the cuts.
     expect(turn.facing).toBeGreaterThan(200);
   });
@@ -176,7 +179,7 @@ describe('Defender turning', () => {
   it('turns at the tuned rate', async () => {
     const turn = await defenderFastestTurn({ defenderTurnRateDegreesPerSecond: 90 });
     expect(turn.facing).toBeLessThanOrEqual(90 + 1);
-    expect(turn.travel).toBeLessThanOrEqual(90 + TRAVEL_SLACK_DEGREES_PER_SECOND);
+    expect(turn.travel).toBeLessThanOrEqual(90 + 1);
     expect(turn.facing).toBeGreaterThan(80);
   });
 });

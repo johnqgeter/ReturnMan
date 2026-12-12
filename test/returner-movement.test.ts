@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSimulation, FIELD, yardLineZ, type ControlIntent, type Quat } from '../src/simulation';
+import { createSimulation, DEFAULT_TUNING, FIELD, STEP_SECONDS, yardLineZ, type ControlIntent, type Quat } from '../src/simulation';
 import { createInMemoryBestReturnStore } from './support/in-memory-best-return-store';
 
 const DOWNFIELD: ControlIntent = { heading: 0, move: 1, sprint: false, juke: 'none' };
@@ -93,5 +93,21 @@ describe('Returner movement', () => {
     run(sprinting, { ...DOWNFIELD, sprint: true }, 120);
 
     expect(returnerOf(sprinting).position.z).toBeGreaterThan(returnerOf(running).position.z + 3);
+  });
+
+  it('sprints at the tuned sprint speed on every step on the flat field', async () => {
+    const sim = await createSimulation({ seed: 1, storage: createInMemoryBestReturnStore(), defender: false });
+    // A weave, so the run covers many headings and ground spots.
+    const speeds: number[] = [];
+    let from = returnerOf(sim).position;
+    for (let i = 0; i < 300; i++) {
+      sim.step({ ...DOWNFIELD, sprint: true, heading: Math.sin(i / 20) });
+      const to = returnerOf(sim).position;
+      speeds.push(Math.hypot(to.x - from.x, to.z - from.z) / STEP_SECONDS);
+      from = to;
+    }
+
+    expect(Math.min(...speeds)).toBeGreaterThan(DEFAULT_TUNING.sprintSpeed - 0.05);
+    expect(Math.max(...speeds)).toBeLessThan(DEFAULT_TUNING.sprintSpeed + 0.05);
   });
 });

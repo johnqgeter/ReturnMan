@@ -51,12 +51,14 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
     body,
   );
   const controller = world.createCharacterController(CONTROLLER_OFFSET);
-  controller.enableSnapToGround(tuning.maxStepHeight);
+  // No snap-to-ground: it parks the capsule right at the controller offset, where every step's
+  // cast grazes the flat ground and trims the move; gravity brings the capsule down instead.
   controller.enableAutostep(tuning.maxStepHeight, RADIUS / 2, false);
   controller.setMaxSlopeClimbAngle(tuning.maxSlopeDegrees * DEGREES);
   controller.setMinSlopeSlideAngle(tuning.maxSlopeDegrees * DEGREES);
 
   let verticalSpeed = 0;
+  let grounded = false;
   let heading = 0;
   let velocity: Vec3 = { x: 0, y: 0, z: 0 };
   // An active Juke: the sideways direction (+1 right, -1 left) and the steps it still applies.
@@ -81,7 +83,9 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       const scale = combined > cap ? cap / combined : 1;
       speed *= scale;
       strafeSpeed *= scale;
-      verticalSpeed += gravity * stepSeconds;
+      // Gravity only while airborne. Pushing a grounded capsule down into flat ground makes Rapier's
+      // slope handling drop the whole step's movement now and then (a one-step stall).
+      verticalSpeed = grounded ? 0 : verticalSpeed + gravity * stepSeconds;
       let juked: JukedEvent | null = null;
       const jukeSteps = Math.max(1, Math.round(tuning.jukeSeconds / stepSeconds));
       if (jukeCooldownStepsLeft > 0) jukeCooldownStepsLeft--;
@@ -111,7 +115,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
         CHARACTER_MOVEMENT_GROUPS,
       );
       const moved = controller.computedMovement();
-      if (controller.computedGrounded()) verticalSpeed = 0;
+      grounded = controller.computedGrounded();
       const at = body.translation();
       body.setNextKinematicTranslation({ x: at.x + moved.x, y: at.y + moved.y, z: at.z + moved.z });
       heading = intent.heading;
@@ -130,6 +134,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       body.setRotation(yawRotation(0), true);
       body.setNextKinematicRotation(yawRotation(0));
       verticalSpeed = 0;
+      grounded = false;
       heading = 0;
       velocity = { x: 0, y: 0, z: 0 };
       jukeStepsLeft = 0;

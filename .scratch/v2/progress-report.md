@@ -6,8 +6,8 @@ Updated after every ticket. Branch: `v2` (from `dev`; local commits only, nothin
 
 | # | Ticket | Status | Commit | Tests (total) |
 |---|--------|--------|--------|---------------|
-| 01 | Fix the Defender's one-step stall | In progress | | |
-| 02 | Performance harness and F3 overlay | In progress | | |
+| 01 | Fix the Defender's one-step stall | Done | (see git log) | 81 |
+| 02 | Performance harness and F3 overlay | Done | 150a3e4 | 86 + 1 perf |
 | 03 | Solid characters, contact by touch | Not started | | |
 | 04 | Big Hit and replay | Not started | | |
 | 05 | Loose Ball and Recovery | Not started | | |
@@ -26,6 +26,11 @@ Spec: `.scratch/v2/spec.md`. ADRs 0004 (classic kickoff) and 0005 (contact by to
 
 ## Notes per ticket
 
+- **01**: **Root cause:** Rapier's character controller. Gravity was applied every step, even on the ground, so each move pushed the capsule into the floor. The zero-distance hit sometimes reported a ground normal a hair under length 1. Rapier's slope handling then treated the move as slipping and dropped all horizontal movement for that step. Snap-to-ground added smaller losses and 1–2 cm of jitter. The Returner had the same problem (21 stalls in 25 s of sprinting). **Fix,** for both Defender and Returner: gravity applies only while airborne, and snap-to-ground is removed. Speed tests now check every step, not just the fastest. **Side effect:** running down a slope now makes small hops; the field is flat, so only terrain tests see it.
+- **02**: `npm run test:perf` uses a separate Vitest config over `test/perf/`, which `npm test` excludes. **Baseline 1-on-1:** about 3,200 steps, averaging 0.12–0.16 ms per step with a maximum of 1–2 ms, against the 4 ms budget. To add a scenario, call `measureReturns(options)` from `test/support/perf.ts` in a new `test/perf/*.test.ts`. F3 toggles an overlay showing fps, average and maximum frame time, and the average simulation step time.
+
 ## Needs you (cannot be checked by tests)
+
+- Press F3 in the game and check that the performance overlay shows and updates.
 
 ## Open issues and decisions made along the way

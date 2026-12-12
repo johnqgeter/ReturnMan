@@ -20,7 +20,7 @@ export interface Tuning {
   readonly jukeSeconds: number;
   /** Time from the start of a Juke until another Juke is accepted, in seconds. */
   readonly jukeCooldownSeconds: number;
-  /** Tallest ledge the Returner steps up (or snaps down) without stopping, in metres. */
+  /** Tallest ledge a character steps up without stopping, in metres. Higher lets them climb taller steps. */
   readonly maxStepHeight: number;
   /** Steepest slope the Returner can run up. */
   readonly maxSlopeDegrees: number;
