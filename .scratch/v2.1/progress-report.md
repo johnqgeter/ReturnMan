@@ -1,6 +1,6 @@
 # v2.1 progress report: Truck and hit power
 
-**All 3 tickets are built and committed.** 150 tests and 5 perf scenarios pass; typecheck and build pass.
+**Tickets 01–03 are built and committed; 04 (added on request: a shoulder-dip animation) is in progress.** 150 tests and 5 perf scenarios pass; typecheck and build pass.
 
 Branch `v2.1` (from `v2`). Nothing pushed. Spec: `.scratch/v2.1/spec.md`.
 
@@ -8,7 +8,8 @@ Branch `v2.1` (from `v2`). Nothing pushed. Spec: `.scratch/v2.1/spec.md`.
 |---|---|---|---|---|
 | 01 | Hit power and Returner Ratings | Done | b280cef | 135 |
 | 02 | The Truck contest | Done | febed0d | 150 + 5 perf |
-| 03 | Truck in the shell | Done | (see git log) | 150 |
+| 03 | Truck in the shell | Done | ccb0ca9 | 150 |
+| 04 | Truck shoulder dip animation | In progress | | |
 
 ## Notes per ticket
 
