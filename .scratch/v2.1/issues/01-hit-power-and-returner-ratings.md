@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Hit power weights live in tuning with units/comments; a stronger Defender Tackles at a closing speed where a weaker one only Bumps (test through the seam with a custom Team Profile)
-- [ ] The `tackle`/`big-hit` contact strength reported in events reflects hit power
-- [ ] `returnerRatings` in tuning; a Returner speed Rating of 1.2 runs 20% faster; default 1/1 changes nothing
-- [ ] Existing tests pass (adjust only those whose expectation is now derived from tuning)
+- [x] Hit power weights live in tuning with units/comments; a stronger Defender Tackles at a closing speed where a weaker one only Bumps (test through the seam with a custom Team Profile)
+- [x] The `tackle`/`big-hit` contact strength reported in events reflects hit power
+- [x] `returnerRatings` in tuning; a Returner speed Rating of 1.2 runs 20% faster; default 1/1 changes nothing
+- [x] Existing tests pass (adjust only those whose expectation is now derived from tuning)

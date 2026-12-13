@@ -1,7 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { createCharacter } from './character';
 import type { MovingBody } from './moving-body';
-import type { Tuning } from './tuning';
+import { hitPower, type Ratings, type Tuning } from './tuning';
 import type { Vec3 } from './types';
 import { YARD } from './field';
 
@@ -13,12 +13,6 @@ const DEGREES = Math.PI / 180;
 export interface PursuitTarget {
   readonly position: Vec3;
   readonly velocity: Vec3;
-}
-
-/** A player's Ratings, drawn from his Team Profile: multipliers around 1. */
-export interface Ratings {
-  readonly speed: number;
-  readonly strength: number;
 }
 
 export interface DefenderSetup {
@@ -54,6 +48,8 @@ export interface Defender {
   velocity(): Vec3;
   readonly movingBody: MovingBody;
   readonly ratings: Ratings;
+  /** His force in contact, derived from his Ratings: the closing speed is scaled by it. */
+  readonly hitPower: number;
 }
 
 /** A Defender: a computer-steered character who starts at `setup.start` facing upfield (-z). */
@@ -116,6 +112,7 @@ export function createDefender(rapier: Rapier, world: RAPIER.World, tuning: Tuni
     velocity: character.velocity,
     movingBody: character.movingBody,
     ratings,
+    hitPower: hitPower(ratings, tuning),
   };
 }
 

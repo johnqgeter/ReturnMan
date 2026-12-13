@@ -19,8 +19,25 @@ export interface TeamProfile {
   readonly strength: RatingSpread;
 }
 
+/** A player's Ratings: multipliers around 1, drawn from his Team Profile (the Returner's are fixed). */
+export interface Ratings {
+  readonly speed: number;
+  readonly strength: number;
+}
+
+/** A Defender's hit power, or the Returner's Truck power, from his Ratings (see `hitPowerStrengthWeight`). */
+export function hitPower(ratings: Ratings, tuning: Tuning): number {
+  return tuning.hitPowerStrengthWeight * ratings.strength + tuning.hitPowerSpeedWeight * ratings.speed;
+}
+
 /** Every gameplay tuning value lives here. Speeds in metres per second. */
 export interface Tuning {
+  /**
+   * The Returner's Ratings, fixed rather than drawn. Speed scales his run, sprint, backpedal and
+   * strafe speeds (not the Juke); with strength it gives his Truck power. Raise them for a faster,
+   * harder-running Returner.
+   */
+  readonly returnerRatings: Ratings;
   readonly runSpeed: number;
   readonly sprintSpeed: number;
   readonly backpedalSpeed: number;
@@ -100,7 +117,7 @@ export interface Tuning {
   /**
    * The Tackle threshold. Contact strength is the closing speed of the Defender and the Returner
    * along the line between their capsule centres when the capsules first touch, in m/s (the
-   * impulse of the contact per unit of mass). At or above this a contact with the ball carrier is
+   * impulse of the contact per unit of mass), times the Defender's hit power. At or above this a contact with the ball carrier is
    * a Tackle; below it, or before the catch, it is a Bump.
    */
   readonly tackleThreshold: number;
@@ -111,6 +128,14 @@ export interface Tuning {
    * Raise it to make Big Hits rarer.
    */
   readonly bigHitThreshold: number;
+  /**
+   * How much a Defender's strength and speed Ratings count toward his hit power (and the Returner's
+   * toward his Truck power): hit power = strength weight × strength + speed weight × speed, a
+   * multiplier around 1 when the weights sum to 1. Contact strength is the closing speed times the
+   * Defender's hit power. Raise a weight to make that Rating matter more in contact.
+   */
+  readonly hitPowerStrengthWeight: number;
+  readonly hitPowerSpeedWeight: number;
   /** How far a Bump shoves the Returner away from the Defender, in metres. */
   readonly bumpPushDistance: number;
   /** Time over which a Bump's shove is applied, in seconds. */
@@ -232,6 +257,7 @@ export interface Tuning {
 }
 
 export const DEFAULT_TUNING: Tuning = {
+  returnerRatings: { speed: 1, strength: 1 },
   runSpeed: 6.5,
   sprintSpeed: 9.5,
   backpedalSpeed: 3,
@@ -257,6 +283,8 @@ export const DEFAULT_TUNING: Tuning = {
   defenderMaxLeadSeconds: 0.75,
   tackleThreshold: 4,
   bigHitThreshold: 12,
+  hitPowerStrengthWeight: 0.7,
+  hitPowerSpeedWeight: 0.3,
   bumpPushDistance: 0.6,
   bumpPushSeconds: 0.15,
   defenderBumpRecoverySeconds: 0.6,

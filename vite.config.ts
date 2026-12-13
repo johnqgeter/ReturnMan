@@ -7,6 +7,9 @@ export default defineConfig({
     include: ['test/**/*.test.ts'],
     // Timing noise must never fail the normal tests; `npm run test:perf` runs these.
     exclude: [...configDefaults.exclude, 'test/perf/**'],
+    // Some tests simulate many full Returns with real physics; on a slow or busy machine they can
+    // exceed the 5 s default, so a timeout is a hang check here, not a speed check.
+    testTimeout: 30_000,
     environment: 'node',
   },
 });

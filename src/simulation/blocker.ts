@@ -1,9 +1,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { createCharacter } from './character';
-import type { Ratings } from './defender';
 import { YARD } from './field';
 import type { MovingBody } from './moving-body';
-import type { Tuning } from './tuning';
+import type { Ratings, Tuning } from './tuning';
 import type { Vec3 } from './types';
 
 type Rapier = typeof RAPIER;

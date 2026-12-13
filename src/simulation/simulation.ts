@@ -3,7 +3,7 @@ import { BALL_RADIUS, createBall } from './ball';
 import { carryPose, catchScore, catchZoneCentre, sweptIntoSphere } from './catching';
 import { FIELD, YARD, yardLineZ } from './field';
 import { createBlocker, type Blocker, type BlockerSetup } from './blocker';
-import { createDefender, type Defender, type DefenderSetup, type PursuitTarget, type Ratings } from './defender';
+import { createDefender, type Defender, type DefenderSetup, type PursuitTarget } from './defender';
 import { drawKick, launchVelocity, predictLanding } from './kick';
 import { snapshotBody, type MovingBody } from './moving-body';
 import { RAGDOLL_GROUPS } from './collision-groups';
@@ -12,7 +12,7 @@ import { between, createRandom } from './random';
 import { createSnapshotRecorder } from './recorder';
 import { CHARACTER_HALF_HEIGHT, CHARACTER_RADIUS, createReturner } from './returner';
 import { returnYards } from './scoring';
-import { DEFAULT_TUNING, type RatingSpread, type TeamProfile, type Tuning } from './tuning';
+import { DEFAULT_TUNING, type Ratings, type RatingSpread, type TeamProfile, type Tuning } from './tuning';
 import type {
   BestReturnStore,
   BlockOutcome,
@@ -220,11 +220,11 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
    * first come within TOUCH_DISTANCE of each other. Rapier reports no contact impulse between
    * kinematic capsules, so the strength is their closing speed along the line between their
    * centres (impulse per unit mass), from `vr` and `vd`, the velocities they closed in at before
-   * this step's moves. The ball carrier is tackled at or above the threshold; anything weaker, and
-   * any contact while the Returner does not have the ball (before the catch or during a Loose
-   * Ball), is a Bump. A Defender recovering from a Bump makes no contact. One still touching the
-   * ball carrier once his recovery ends wraps him up: a Tackle at the current closing speed, so a
-   * gentle Bump that stays pressed ends the Return instead of wedging the Returner for good.
+   * this step's moves, times the Defender's hit power. The ball carrier is tackled at or above the
+   * threshold; anything weaker, and any contact while the Returner does not have the ball (before
+   * the catch or during a Loose Ball), is a Bump. A Defender recovering from a Bump makes no
+   * contact. One still touching the ball carrier once his recovery ends wraps him up: a Tackle at
+   * the current contact strength, so a gentle Bump that stays pressed ends the Return instead of wedging the Returner for good.
    */
   function resolveContact(defender: Defender, vr: Vec3, vd: Vec3, events: SimulationEvent[]) {
     const r = returner.position();
@@ -241,7 +241,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     if (wrapUp && phase !== 'carrying') return;
     // Straight down the line between centres; if they coincide, push the Returner upfield.
     const normal = distance > 1e-6 ? { x: apart.x / distance, z: apart.z / distance } : { x: 0, z: -1 };
-    const contactSpeed = Math.max(0, (vd.x - vr.x) * normal.x + (vd.z - vr.z) * normal.z);
+    const contactSpeed = Math.max(0, (vd.x - vr.x) * normal.x + (vd.z - vr.z) * normal.z) * defender.hitPower;
     if (phase === 'carrying' && (wrapUp || contactSpeed >= tuning.tackleThreshold)) {
       const spot = { x: r.x, y: 0, z: r.z };
       events.push({ type: 'tackle', contactSpeed, spot });

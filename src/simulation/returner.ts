@@ -1,7 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { CHARACTER_GROUPS } from './collision-groups';
 import { yardLineZ } from './field';
-import type { Tuning } from './tuning';
+import { hitPower, type Tuning } from './tuning';
 import type { MovingBody } from './moving-body';
 import type { ControlIntent, JukedEvent, Vec3 } from './types';
 
@@ -43,6 +43,8 @@ export interface Returner {
   /** Velocity over the most recent step, in metres per second. */
   velocity(): Vec3;
   readonly movingBody: MovingBody;
+  /** His force in a Truck, from `tuning.returnerRatings` (the same formula as a Defender's hit power). */
+  readonly truckPower: number;
 }
 
 /** The player's capsule character controller: ground detection, slopes and stair stepping. */
@@ -61,6 +63,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
   controller.setMaxSlopeClimbAngle(tuning.maxSlopeDegrees * DEGREES);
   controller.setMinSlopeSlideAngle(tuning.maxSlopeDegrees * DEGREES);
 
+  const ratingSpeed = tuning.returnerRatings.speed;
   let verticalSpeed = 0;
   let grounded = false;
   let heading = 0;
@@ -77,10 +80,10 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
   return {
     applyIntent(intent, stepSeconds, gravity) {
       const move = Math.max(-1, Math.min(1, intent.move));
-      const forwardSpeed = intent.sprint ? tuning.sprintSpeed : tuning.runSpeed;
-      let speed = move >= 0 ? move * forwardSpeed : move * tuning.backpedalSpeed;
+      const forwardSpeed = (intent.sprint ? tuning.sprintSpeed : tuning.runSpeed) * ratingSpeed;
+      let speed = move >= 0 ? move * forwardSpeed : move * tuning.backpedalSpeed * ratingSpeed;
       const strafe = Math.max(-1, Math.min(1, intent.strafe ?? 0));
-      let strafeSpeed = strafe * tuning.strafeSpeed;
+      let strafeSpeed = strafe * tuning.strafeSpeed * ratingSpeed;
       // A diagonal is no faster than the faster of its two parts.
       const cap = Math.max(Math.abs(speed), Math.abs(strafeSpeed));
       const combined = Math.hypot(speed, strafeSpeed);
@@ -150,6 +153,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
     heading: () => heading,
     velocity: () => velocity,
     movingBody: { id: 'returner', body },
+    truckPower: hitPower(tuning.returnerRatings, tuning),
   };
 }
 
