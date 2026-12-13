@@ -134,6 +134,7 @@ async function boot() {
         if (event.type === 'tackle') pendingTackle = { step: current.step, spot: event.spot, bigHit: false };
         if (event.type === 'big-hit' && pendingTackle) pendingTackle.bigHit = true;
         if (event.type === 'muff') looseBallCues.muff();
+        if (event.type === 'truck' && event.outcome === 'won') hud.trucked(current.step);
       }
       if (pendingTackle && current.step - pendingTackle.step >= Math.round(SECONDS_AFTER_HIT / STEP_SECONDS)) {
         clipPendingTackle();

@@ -6,6 +6,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] Space triggers a Truck while carrying; repeat events don't
-- [ ] Cue for window and cooldown; outcome message
-- [ ] Controls help updated; typecheck and build pass
+- [ ] Space triggers a Truck while carrying; repeat events don't (needs the user's playtest; code ignores `e.repeat`, one request per press)
+- [ ] Cue for window and cooldown; outcome message (needs the user's playtest)
+- [x] Controls help updated; typecheck and build pass

@@ -35,7 +35,7 @@ function requestRawPointerLock(target: HTMLElement): Promise<void> {
 }
 
 export interface InputAdapter {
-  /** The control intent for the next simulation step. Consumes any pending Juke request. */
+  /** The control intent for the next simulation step. Consumes any pending Juke or Truck request. */
   intent(): ControlIntent;
   /** Current heading, without consuming input (for the camera). */
   heading(): number;
@@ -52,14 +52,13 @@ export interface InputAdapter {
 }
 
 /**
- * Turns the mouse and W/A/S/D/Shift into a control intent in the Returner's world terms, and
+ * Turns the mouse and W/A/S/D/Shift/Space into a control intent in the Returner's world terms, and
  * owns pointer lock. Clicking `lockTarget` captures the mouse; that click never counts as a
  * next-Return request. Holding A/D moves sideways (strafe) left/right; double-tapping A or D
  * (two presses within DOUBLE_TAP_MS) requests a Juke that way, delivered once in the next intent.
- * A single tap or a hold never Jukes. Esc releases pointer lock
- * (handled by the browser; `onLockChange(false)` lets the shell open settings); Space is
- * deliberately unbound. Enter or a click while the mouse is captured
- * requests the next Return.
+ * A single tap or a hold never Jukes. Each press of Space requests a Truck, delivered once in the
+ * next intent. Esc releases pointer lock (handled by the browser; `onLockChange(false)` lets the
+ * shell open settings). Enter or a click while the mouse is captured requests the next Return.
  */
 export function createInputAdapter(
   lockTarget: HTMLElement,
@@ -73,6 +72,8 @@ export function createInputAdapter(
   let locked = false;
   // A Juke pressed since the last intent; consumed by the next intent so a held key Jukes once.
   let pendingJuke: JukeRequest = 'none';
+  // Likewise a Truck: one per press, so holding Space or its key repeat never Trucks again.
+  let pendingTruck = false;
   // The last A/D press, to spot a double-tap; cleared once it has made a Juke.
   let lastSidePress: { code: string; at: number } | null = null;
   let nextReturnRequested = false;
@@ -88,6 +89,7 @@ export function createInputAdapter(
     if (!locked) {
       held.clear();
       pendingJuke = 'none';
+      pendingTruck = false;
       lastSidePress = null;
     }
     onLockChange(locked);
@@ -101,7 +103,10 @@ export function createInputAdapter(
   window.addEventListener('keydown', (e) => {
     if (!locked) return;
     held.add(e.code);
+    // Space would otherwise press whatever settings control still has focus.
+    if (e.code === 'Space') e.preventDefault();
     if (e.repeat) return;
+    if (e.code === 'Space') pendingTruck = true;
     if (e.code === 'KeyA' || e.code === 'KeyD') {
       const doubleTap = lastSidePress?.code === e.code && e.timeStamp - lastSidePress.at <= DOUBLE_TAP_MS;
       if (doubleTap) pendingJuke = e.code === 'KeyA' ? 'left' : 'right';
@@ -121,12 +126,15 @@ export function createInputAdapter(
       const left = held.has('KeyA') ? 1 : 0;
       const juke = pendingJuke;
       pendingJuke = 'none';
+      const truck = pendingTruck;
+      pendingTruck = false;
       return {
         heading,
         move: forward - back,
         strafe: right - left,
         sprint: held.has('ShiftLeft') || held.has('ShiftRight'),
         juke,
+        truck,
       };
     },
     heading: () => heading,

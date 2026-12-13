@@ -31,6 +31,14 @@
       #hud .hud-yards { font-size: 24px; }
       #hud .hud-best { font-size: 17px; opacity: 0.9; }
       #hud .hud-prompt { margin-top: 8px; font-size: 15px; font-weight: 400; opacity: 0.85; }
+      #truck-cue {
+        position: fixed; left: 50%; bottom: 12%; transform: translateX(-50%); padding: 6px 16px;
+        color: #fff; font: 600 18px/1.35 system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase;
+        background: rgba(0, 0, 0, 0.55); border-radius: 10px; pointer-events: none;
+      }
+      #truck-cue[hidden] { display: none; }
+      #truck-cue.cooling-down { opacity: 0.5; }
+      #truck-cue.trucked { font-size: 26px; color: #ffd84a; }
       #perf {
         position: fixed; top: 8px; left: 8px; padding: 6px 10px; white-space: pre; pointer-events: none;
         color: #fff; font: 13px/1.4 ui-monospace, monospace; background: rgba(0, 0, 0, 0.6); border-radius: 6px;
@@ -45,7 +53,7 @@
   </head>
   <body>
     <div id="overlay">
-      <div id="overlay-prompt">Click to play<br /><small>Mouse steers · W run · S backpedal · Shift sprint</small></div>
+      <div id="overlay-prompt">Click to play<br /><small>Mouse steers · W run · S backpedal · Shift sprint · Space Truck</small></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
