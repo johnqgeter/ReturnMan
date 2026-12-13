@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { STEP_SECONDS, type RecordedFrame, type Vec3 } from '../simulation';
-import { interpolateBodies, type InterpolatedBody } from './interpolate';
+import { interpolateBodies, interpolateTruckProgress, type InterpolatedBody } from './interpolate';
 
 /** How much of the recording a Tackle replay shows before and after the hit, in seconds. */
 const SECONDS_BEFORE_HIT = 3;
@@ -31,6 +31,7 @@ export function clipTackle(recording: readonly RecordedFrame[], hitStep: number,
     .map((f) => ({
       step: f.step,
       time: f.time,
+      truckProgress: f.truckProgress,
       bodies: f.bodies.map((b) => ({ id: b.id, position: { ...b.position }, rotation: { ...b.rotation } })),
     }));
   return { frames, hitTime: hitStep * STEP_SECONDS, spot };
@@ -38,10 +39,10 @@ export function clipTackle(recording: readonly RecordedFrame[], hitStep: number,
 
 export interface Replay {
   /**
-   * Advances playback by `seconds` of real time and returns the bodies and their recorded time to
-   * draw, or null once the clip has played out.
+   * Advances playback by `seconds` of real time and returns the bodies, their recorded time and
+   * the Returner's Truck progress to draw, or null once the clip has played out.
    */
-  advance(seconds: number): { bodies: InterpolatedBody[]; time: number } | null;
+  advance(seconds: number): { bodies: InterpolatedBody[]; time: number; truckProgress: number } | null;
   /** Places the replay camera, orbiting the contact point. */
   placeCamera(camera: THREE.PerspectiveCamera): void;
 }
@@ -62,7 +63,12 @@ export function createReplay(clip: TackleClip): Replay {
       const at = (time - start) / STEP_SECONDS;
       const i = Math.floor(at);
       if (i + 1 >= frames.length) return null;
-      return { bodies: interpolateBodies(frames[i]!, frames[i + 1]!, at - i), time };
+      const [from, to] = [frames[i]!, frames[i + 1]!];
+      return {
+        bodies: interpolateBodies(from, to, at - i),
+        time,
+        truckProgress: interpolateTruckProgress(from, to, at - i),
+      };
     },
     placeCamera(camera) {
       const angle = elapsed * ORBIT_RATE;

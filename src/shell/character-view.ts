@@ -24,6 +24,17 @@ const RUN_CLIP_SPEED = 5.5;
 const SPEED_SMOOTHING = 10;
 /** Speeds above this between two frames are teleports (a new Return), not running. */
 const TELEPORT_SPEED = 30;
+/**
+ * The Truck's shoulder dip at its peak (mid-window): the spine's forward pitch and its twist to
+ * lead with the right shoulder, both in degrees and split evenly over Spine, Spine1 and Spine2,
+ * and how far the hips drop, in metres. Raise them for a deeper dip. With no leg IK a hip drop
+ * sinks the feet into the turf by the same amount, so it stays about a shoe sole.
+ */
+const TRUCK_PITCH_DEGREES = 25;
+const TRUCK_TWIST_DEGREES = 10;
+const TRUCK_HIPS_DROP = 0.04;
+/** Time to ease upright from a full dip when a winning Truck ends the window early, seconds. */
+const TRUCK_EASE_SECONDS = 0.1;
 /** Time over which the skeleton blends from its last animated pose onto the ragdoll, seconds. */
 const RAGDOLL_BLEND_SECONDS = 0.15;
 
@@ -127,14 +138,16 @@ export interface CharacterView {
   bone(name: string): THREE.Bone | undefined;
   /**
    * Moves the view to the capsule pose at simulation time `time` (seconds), advances the
-   * animation by the simulation time since the last update (so it freezes while paused), and
-   * applies arm IK toward `reach`.
+   * animation by the simulation time since the last update (so it freezes while paused), dips
+   * the shoulder by `truckProgress` (WorldSnapshot.truckProgress; 0 for no Truck), and applies arm
+   * IK toward `reach`.
    */
   update(
     position: THREE.Vector3Like,
     rotation: THREE.QuaternionLike,
     time: number,
     reach: ReachTarget | null,
+    truckProgress: number,
   ): void;
   /** World pose and velocity of every bone as of the last update. */
   boneStates(): ReadonlyMap<string, BoneState>;
@@ -193,6 +206,11 @@ export function createCharacterView(model: CharacterModel, tint: CharacterTint):
     hand: bones.get(`mixamorig${side}Hand`),
   }));
 
+  const hips = bones.get('mixamorigHips');
+  const spine = ['Spine', 'Spine1', 'Spine2'].flatMap((name) => bones.get(`mixamorig${name}`) ?? []);
+  // The dip shown, 0 to 1: it follows sin(π × truckProgress) but eases down when the window ends early.
+  let dip = 0;
+
   let lastTime: number | null = null;
   const lastPosition = new THREE.Vector3();
   let speed = 0;
@@ -205,6 +223,9 @@ export function createCharacterView(model: CharacterModel, tint: CharacterTint):
     forward: new THREE.Vector3(),
     target: new THREE.Vector3(),
     right: new THREE.Vector3(),
+    euler: new THREE.Euler(),
+    lean: new THREE.Quaternion(),
+    parent: new THREE.Quaternion(),
   };
 
   function setBlend(dt: number) {
@@ -224,6 +245,33 @@ export function createCharacterView(model: CharacterModel, tint: CharacterTint):
     walk?.setEffectiveTimeScale(direction * THREE.MathUtils.clamp(speed / WALK_CLIP_SPEED, 0.6, 2));
     run?.setEffectiveTimeScale(THREE.MathUtils.clamp(speed / RUN_CLIP_SPEED, 0.7, 1.8));
     mixer.update(dt);
+  }
+
+  /**
+   * Leans the freshly animated pose into the Truck: the mixer rewrites the bones every update, so
+   * this applies the whole dip anew each frame rather than accumulating.
+   */
+  function dipShoulder(weight: number) {
+    root.updateMatrixWorld(true);
+    if (hips?.parent) {
+      hips.getWorldPosition(scratch.target);
+      scratch.target.y -= TRUCK_HIPS_DROP * weight;
+      hips.position.copy(hips.parent.worldToLocal(scratch.target));
+      hips.updateWorldMatrix(false, true);
+    }
+    // Each spine bone's share, about the character's left (+x, so +y tips forward) and up (+y, so
+    // the right shoulder comes forward), carried into world space.
+    const share = (THREE.MathUtils.DEG2RAD * weight) / spine.length;
+    scratch.euler.set(TRUCK_PITCH_DEGREES * share, TRUCK_TWIST_DEGREES * share, 0);
+    scratch.lean
+      .setFromEuler(scratch.euler)
+      .premultiply(root.quaternion)
+      .multiply(scratch.parent.copy(root.quaternion).invert());
+    for (const bone of spine) {
+      bone.parent!.getWorldQuaternion(scratch.parent);
+      bone.quaternion.premultiply(scratch.parent).premultiply(scratch.lean).premultiply(scratch.parent.invert());
+      bone.updateWorldMatrix(false, true);
+    }
   }
 
   function reachArms(reach: ReachTarget) {
@@ -310,7 +358,7 @@ export function createCharacterView(model: CharacterModel, tint: CharacterTint):
     skeleton,
     bone: (name) => bones.get(name),
     followRagdoll,
-    update(position, rotation, time, reach) {
+    update(position, rotation, time, reach, truckProgress) {
       ragdoll = null;
       root.position.set(position.x, position.y - CAPSULE_CENTRE_TO_FEET, position.z);
       root.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
@@ -333,6 +381,9 @@ export function createCharacterView(model: CharacterModel, tint: CharacterTint):
       lastPosition.copy(root.position);
 
       setBlend(dt);
+      const target = Math.sin(Math.PI * THREE.MathUtils.clamp(truckProgress, 0, 1));
+      dip = target >= dip ? target : Math.max(target, dip - dt / TRUCK_EASE_SECONDS);
+      if (dip > 0) dipShoulder(dip);
       if (reach) reachArms(reach);
       root.updateMatrixWorld(true);
       recordBoneStates(time);

@@ -2,7 +2,7 @@ import { createSimulation, STEP_SECONDS, type Vec3, type WorldSnapshot } from '.
 import { createCameraRig } from './shell/camera';
 import { createHud } from './shell/hud';
 import { createInputAdapter } from './shell/input';
-import { interpolateBodies } from './shell/interpolate';
+import { interpolateBodies, interpolateTruckProgress } from './shell/interpolate';
 import { createLocalStorageBestReturnStore } from './shell/local-storage-best-return-store';
 import { createLooseBallCues } from './shell/loose-ball-cues';
 import { createPerfOverlay } from './shell/perf-overlay';
@@ -160,6 +160,7 @@ async function boot() {
     renderer.draw(bodies, marker, {
       snapshot: current,
       time: replayed?.time ?? (previous.step + (current.step - previous.step) * alpha) * STEP_SECONDS,
+      truckProgress: replayed?.truckProgress ?? interpolateTruckProgress(previous, current, alpha),
     });
     const ball = bodies.find((b) => b.id === 'ball');
     looseBallCues.update(renderer.camera, current.phase === 'loose-ball' && !replay && ball ? ball.position : null);

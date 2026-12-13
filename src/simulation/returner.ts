@@ -31,6 +31,8 @@ export interface Returner {
   applyIntent(intent: ControlIntent, stepSeconds: number, gravity: number, carrying: boolean): JukedEvent | null;
   /** True while the most recent step was in a Truck window. */
   trucking(): boolean;
+  /** How far through the Truck window the latest step was: 1/N after the first of its N steps, 1 after the last, 0 outside it. */
+  truckProgress(): number;
   /** True after a Truck window until another Truck is accepted. */
   truckCoolingDown(): boolean;
   /** A winning Truck: the window ends and the Returner stumbles for `tuning.truckStumbleSeconds`. */
@@ -87,6 +89,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
   // once the window is over, the steps until another Truck is accepted.
   let trucking = false;
   let truckStepsLeft = 0;
+  let truckWindowSteps = 1;
   let truckCooldownStepsLeft = 0;
   let stumbleStepsLeft = 0;
 
@@ -94,7 +97,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
     applyIntent(intent, stepSeconds, gravity, carrying) {
       if (truckCooldownStepsLeft > 0) truckCooldownStepsLeft--;
       if (intent.truck && carrying && truckStepsLeft === 0 && truckCooldownStepsLeft === 0) {
-        truckStepsLeft = Math.max(1, Math.round(tuning.truckSeconds / stepSeconds));
+        truckStepsLeft = truckWindowSteps = Math.max(1, Math.round(tuning.truckSeconds / stepSeconds));
       }
       trucking = truckStepsLeft > 0;
       if (trucking && --truckStepsLeft === 0) truckCooldownStepsLeft = Math.round(tuning.truckCooldownSeconds / stepSeconds);
@@ -157,6 +160,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       return juked;
     },
     trucking: () => trucking,
+    truckProgress: () => (trucking ? 1 - truckStepsLeft / truckWindowSteps : 0),
     truckCoolingDown: () => truckCooldownStepsLeft > 0,
     stumble(stepSeconds) {
       trucking = false;

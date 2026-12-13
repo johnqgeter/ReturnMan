@@ -11,6 +11,7 @@ interface MutableFrame {
   step: number;
   time: number;
   bodies: MutableBody[];
+  truckProgress: number;
 }
 
 /**
@@ -19,7 +20,7 @@ interface MutableFrame {
  * records are reused as the ring wraps, so steady-state capture allocates no frame objects.
  */
 export interface SnapshotRecorder {
-  capture(step: number, time: number, bodies: readonly MovingBody[]): void;
+  capture(step: number, time: number, bodies: readonly MovingBody[], truckProgress: number): void;
   /** Recorded frames, oldest first. */
   frames(): readonly RecordedFrame[];
 }
@@ -29,14 +30,15 @@ export function createSnapshotRecorder(capacity: number): SnapshotRecorder {
   let next = 0;
 
   return {
-    capture(step, time, bodies) {
+    capture(step, time, bodies, truckProgress) {
       let frame = slots[next];
       if (!frame) {
-        frame = { step, time, bodies: [] };
+        frame = { step, time, bodies: [], truckProgress };
         slots[next] = frame;
       }
       frame.step = step;
       frame.time = time;
+      frame.truckProgress = truckProgress;
       // The set of bodies may change between frames (for example, ragdoll parts appearing), so
       // each frame keeps its own list, growing or trimming the reused records to fit.
       frame.bodies.length = Math.min(frame.bodies.length, bodies.length);

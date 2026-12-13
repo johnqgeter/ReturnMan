@@ -63,6 +63,8 @@ export interface RecordedFrame {
   /** Simulation time at capture, in seconds since the simulation was created. */
   readonly time: number;
   readonly bodies: readonly BodySnapshot[];
+  /** The Returner's progress through a Truck window at capture (see WorldSnapshot.truckProgress). */
+  readonly truckProgress: number;
 }
 
 /**
@@ -119,11 +121,18 @@ export interface WorldSnapshot {
    */
   readonly bestReturn: number | null;
   /** The Blocks in progress, each a Blocker and the Defender he has locked up. */
-  readonly blocks: readonly BlockSnapshot[];  /**
+  readonly blocks: readonly BlockSnapshot[];
+  /**
    * The Returner's Truck: 'trucking' during the window, 'cooling-down' after it until another
    * Truck is accepted, otherwise 'ready' (a request still needs the Returner to be carrying).
    */
   readonly truck: 'ready' | 'trucking' | 'cooling-down';
+  /**
+   * How far through the Truck window the Returner is: rising from 1/N after its first of N steps
+   * to 1 after its last, 0 outside it (and 0 at once when a winning Truck ends it early). Visual
+   * only: the renderer dips his shoulder by it.
+   */
+  readonly truckProgress: number;
 }
 
 /**

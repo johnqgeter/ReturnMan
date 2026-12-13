@@ -27,6 +27,20 @@ export function interpolateBodies(
   });
 }
 
+/**
+ * The Returner's Truck progress between two snapshots (or recorded frames), like interpolateBodies.
+ * A fall (the window over, or ended early by a win) shows at once rather than sweeping back
+ * through the middle of the dip; the view eases it.
+ */
+export function interpolateTruckProgress(
+  previous: { readonly truckProgress: number },
+  current: { readonly truckProgress: number },
+  alpha: number,
+): number {
+  const [a, b] = [previous.truckProgress, current.truckProgress];
+  return b < a ? b : a + (b - a) * alpha;
+}
+
 function lerp(a: BodySnapshot, b: BodySnapshot, t: number) {
   return {
     x: a.position.x + (b.position.x - a.position.x) * t,

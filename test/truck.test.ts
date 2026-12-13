@@ -256,3 +256,39 @@ describe('Truck odds', () => {
     expect(Math.abs(f.won - odds)).toBeLessThan(3 * Math.sqrt((odds * (1 - odds)) / f.contests));
   }, 30_000);
 });
+
+describe('Truck progress', () => {
+  it('rises from 0 to 1 across the window and is 0 before and after it', async () => {
+    const sim = await carryingAlone();
+    for (let i = 0; i < 10; i++) sim.step(RUN);
+    expect(sim.snapshot().truckProgress).toBe(0);
+
+    // The 0.4 s window is 24 steps: 1/24 after the first, 1 after the last.
+    const progress = [TRUCK, ...Array.from({ length: 24 }, () => RUN)].map((intent) => {
+      sim.step(intent);
+      return sim.snapshot().truckProgress;
+    });
+
+    expect(progress[0]).toBeCloseTo(1 / 24, 9);
+    expect(progress[11]).toBeCloseTo(0.5, 9);
+    expect(progress[23]).toBe(1);
+    expect(progress.slice(1, 24).every((p, i) => p > progress[i]!)).toBe(true);
+    expect(progress[24]).toBe(0);
+  });
+
+  it('drops to 0 when a winning Truck ends the window early', async () => {
+    const { sim } = await truckingInto({ truckBaseOdds: 1 });
+
+    expect(sim.snapshot().truckProgress).toBe(0);
+  });
+
+  it('is recorded with each frame for replays', async () => {
+    const sim = await carryingAlone();
+    sim.step(TRUCK);
+    for (let i = 0; i < 5; i++) sim.step(RUN);
+
+    expect(sim.recording().at(-1)!.truckProgress).toBe(sim.snapshot().truckProgress);
+    expect(sim.recording().at(-1)!.truckProgress).toBeCloseTo(6 / 24, 9);
+    expect(sim.recording().at(-7)!.truckProgress).toBe(0);
+  });
+});

@@ -579,7 +579,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         ball.carry(pose.position, pose.rotation);
       }
       stepCount++;
-      recorder.capture(stepCount, stepCount * STEP_SECONDS, movingBodies);
+      recorder.capture(stepCount, stepCount * STEP_SECONDS, movingBodies, returner.truckProgress());
       return events;
     },
     snapshot() {
@@ -595,6 +595,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         bestReturn,
         blocks: blocks.map((b) => ({ blocker: b.blocker.movingBody.id, defender: b.defender.movingBody.id, outcome: b.outcome })),
         truck: returner.trucking() ? 'trucking' : returner.truckCoolingDown() ? 'cooling-down' : 'ready',
+        truckProgress: returner.truckProgress(),
       };
     },
     startNextReturn() {

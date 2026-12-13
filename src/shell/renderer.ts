@@ -30,6 +30,8 @@ export interface DrawContext {
   readonly snapshot: WorldSnapshot;
   /** Simulation time of the interpolated bodies, in seconds; drives the character animation. */
   readonly time: number;
+  /** The Returner's Truck progress at that time (WorldSnapshot.truckProgress, interpolated). */
+  readonly truckProgress: number;
 }
 
 export interface Renderer {
@@ -103,7 +105,7 @@ export function createRenderer(container: HTMLElement): Renderer {
 
   return {
     camera,
-    draw(bodies, landingMarker, { snapshot, time }) {
+    draw(bodies, landingMarker, { snapshot, time, truckProgress }) {
       marker.visible = landingMarker !== null;
       if (landingMarker) marker.position.set(landingMarker.x, landingMarker.y + 0.02, landingMarker.z);
       const ballBody = bodies.find((b) => b.id === 'ball');
@@ -134,7 +136,13 @@ export function createRenderer(container: HTMLElement): Renderer {
               : snapshot.ball.state === 'held'
                 ? 1
                 : snapshot.armReach;
-          view.update(body.position, body.rotation, time, weight > 0 ? { ball: ballPosition, weight } : null);
+          view.update(
+            body.position,
+            body.rotation,
+            time,
+            weight > 0 ? { ball: ballPosition, weight } : null,
+            body.id === 'returner' ? truckProgress : 0,
+          );
           continue;
         }
         let mesh = meshes.get(body.id);
