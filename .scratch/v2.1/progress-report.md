@@ -4,15 +4,18 @@ Branch `v2.1` (from `v2`). Nothing pushed. Spec: `.scratch/v2.1/spec.md`.
 
 | # | Ticket | Status | Commit | Tests |
 |---|---|---|---|---|
-| 01 | Hit power and Returner Ratings | Done | (see git log) | 135 |
-| 02 | The Truck contest | In progress | | |
-| 03 | Truck in the shell | Not started | | |
+| 01 | Hit power and Returner Ratings | Done | b280cef | 135 |
+| 02 | The Truck contest | Done | (see git log) | 150 + 5 perf |
+| 03 | Truck in the shell | In progress | | |
 
 ## Notes per ticket
 
 - **01**: Defenders have hit power (0.7 × strength + 0.3 × speed, weights in tuning), derived from their Ratings so seeds and kicks are unchanged. Contact strength is closing speed × hit power; it decides Bump, Tackle, Big Hit and the wrap-up, and is what events report. Because the ragdoll impulse uses that strength, harder hitters also knock the Returner further (kept: it fits "hit power"). The Returner has fixed `returnerRatings` (1/1): speed scales run, sprint, backpedal and strafe (not Juke distance); his Truck power is ready for 02. ADR 0005 amended. New tests: `hit-power.test.ts`, `returner-ratings.test.ts`; no existing test changed. **Also:** the test timeout is raised to 30 s (`vite.config.ts`): the machine was running ~2.5× slower during this ticket (identical on the previous commit), and the kick tests, already ~4 s, timed out at the 5 s default.
+- **02**: `ControlIntent.truck` (optional). Window 0.4 s at 0.85 speed, no Juke or strafe; 1 s cooldown after the window. Contest: Big Hit strength beats the Truck, Bump strength loses to it, otherwise Block-style seeded odds on their own stream. A win knocks the Defender down through the same code as a Pancake (out for the Return) and the Returner stumbles 0.3 s at half speed; a win ends the window, so **one Truck beats at most one Defender**. `truck` event (outcome, Defender, contact strength); snapshot `truck: ready | trucking | cooling-down`. **Measured:** 41% wins at equal power over 83 contests (target 50%; within sampling noise), 88% with strength 1.5 (formula predicts 91%). New Truck stress perf scenario (up to 9 ragdolls): 0.41 ms average. 15 tests in `test/truck.test.ts`.
 
 ## Needs you (cannot be verified headlessly)
+
+- Truck feel: the 0.4 s window, 0.85 speed, half-speed 0.3 s stumble and 1 s cooldown; whether 50% at equal power is too generous or too stingy (`truckBaseOdds`).
 
 ## Open issues and decisions
 

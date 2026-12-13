@@ -41,6 +41,8 @@ const RATINGS_STREAM = 0x5bd1e995;
 const BLOCKER_RATINGS_STREAM = 0x27d4eb2f;
 /** Mixed into the seed for the Block contests' own stream, so Blocks never shift the kick sequence. */
 const BLOCK_CONTEST_STREAM = 0x165667b1;
+/** Likewise for the Truck contests. */
+const TRUCK_CONTEST_STREAM = 0x3c6ef372;
 /**
  * Gap between two capsules' surfaces, in metres, at which the characters count as touching. It
  * must exceed the controllers' offset (0.02), where solid capsules come to rest against each other.
@@ -73,7 +75,7 @@ export interface Simulation {
    * Starts the next Return (usually once the current one has ended): puts the Returner, the Kicking Team and the
    * ball back at their starting spots, clears the Possession Spot and result, and returns to
    * 'waiting-for-kick'. The kick launches after the usual delay and is the next one in the seeded
-   * sequence. Every ragdoll (a Tackle's and the Pancakes') is removed and each limp character gets
+   * sequence. Every ragdoll (a Tackle's, the Pancakes' and the Trucks') is removed and each limp character gets
    * his capsule back. The snapshot recorder keeps rolling across Returns.
    */
   startNextReturn(): void;
@@ -105,6 +107,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   const blockers = formation(tuning, options.seed).map((setup) => createBlocker(RAPIER, world, tuning, setup));
   const random = createRandom(options.seed);
   const blockContest = createRandom(options.seed ^ BLOCK_CONTEST_STREAM);
+  const truckContest = createRandom(options.seed ^ TRUCK_CONTEST_STREAM);
   // Every moving body, by stable ID. Ragdoll parts join this list on a Tackle and leave it when
   // the next Return starts.
   const movingBodies: MovingBody[] = [
@@ -157,11 +160,11 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
 
   // The tackler and the Returner's ragdoll after a Tackle, until the next Return starts.
   let ragdolls: { returner: Ragdoll; tackler: Defender } | null = null;
-  // Every limp character's capsule and ragdoll (Tackle and Pancakes), until the next Return starts.
+  // Every limp character's capsule and ragdoll (Tackle, Pancakes and Trucks), until the next Return starts.
   const limp: { capsule: RAPIER.RigidBody; ragdoll: Ragdoll }[] = [];
-  // The Pancaked Defenders: out of the Return.
-  const pancaked = new Set<Defender>();
-  const down = (defender: Defender) => defender === ragdolls?.tackler || pancaked.has(defender);
+  // The Pancaked and trucked Defenders: out of the Return.
+  const knockedDown = new Set<Defender>();
+  const down = (defender: Defender) => defender === ragdolls?.tackler || knockedDown.has(defender);
 
   /**
    * A character goes limp (ADR 0003): his capsule is disabled where it stands (it stays in the
@@ -211,7 +214,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     }
     limp.length = 0;
     ragdolls = null;
-    pancaked.clear();
+    knockedDown.clear();
   }
 
   /**
@@ -225,6 +228,8 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
    * the catch or during a Loose Ball), is a Bump. A Defender recovering from a Bump makes no
    * contact. One still touching the ball carrier once his recovery ends wraps him up: a Tackle at
    * the current contact strength, so a gentle Bump that stays pressed ends the Return instead of wedging the Returner for good.
+   * A ball carrier's first touch during a Truck window goes to the Truck contest first: a win
+   * knocks the Defender down instead; a loss is a Tackle as usual.
    */
   function resolveContact(defender: Defender, vr: Vec3, vd: Vec3, events: SimulationEvent[]) {
     const r = returner.position();
@@ -236,12 +241,21 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     if (nowTouching) touching.add(defender);
     else touching.delete(defender);
     // A held Defender is out of the chase: still solid, but his contact counts for nothing.
-    if (!nowTouching || defender.recovering() || held(defender) || pancaked.has(defender)) return;
+    if (!nowTouching || defender.recovering() || held(defender) || knockedDown.has(defender)) return;
     const wrapUp = !firstTouch;
     if (wrapUp && phase !== 'carrying') return;
     // Straight down the line between centres; if they coincide, push the Returner upfield.
     const normal = distance > 1e-6 ? { x: apart.x / distance, z: apart.z / distance } : { x: 0, z: -1 };
     const contactSpeed = Math.max(0, (vd.x - vr.x) * normal.x + (vd.z - vr.z) * normal.z) * defender.hitPower;
+    if (phase === 'carrying' && firstTouch && returner.trucking()) {
+      const won = truckWins(defender, contactSpeed);
+      events.push({ type: 'truck', contactSpeed, defender: defender.movingBody.id, outcome: won ? 'won' : 'lost' });
+      if (won) {
+        knockDown(defender, { x: -normal.x, z: -normal.z }, contactSpeed);
+        returner.stumble(STEP_SECONDS);
+        return;
+      }
+    }
     if (phase === 'carrying' && (wrapUp || contactSpeed >= tuning.tackleThreshold)) {
       const spot = { x: r.x, y: 0, z: r.z };
       events.push({ type: 'tackle', contactSpeed, spot });
@@ -384,9 +398,25 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
     const d = defender.position();
     const distance = Math.hypot(d.x - b.x, d.z - b.z);
     const normal = distance > 1e-6 ? { x: (d.x - b.x) / distance, z: (d.z - b.z) / distance } : { x: 0, z: -1 };
-    const hit = tuning.pancakeHitSpeed;
+    knockDown(defender, normal, tuning.pancakeHitSpeed);
+  }
+
+  /** Knocks the Defender flat along `normal` like a Tackle `hit` strong, out of the Return. */
+  function knockDown(defender: Defender, normal: { x: number; z: number }, hit: number) {
     goLimp(defender, RAGDOLL_GROUPS.defender, normal, hit * tuning.tackleMomentumTransfer, hit * tuning.tackleTopple);
-    pancaked.add(defender);
+    knockedDown.add(defender);
+  }
+
+  /**
+   * The Truck contest: Big Hit strength always beats the Truck, Bump strength always loses to it;
+   * between them, seeded odds scaled up the more Truck power the Returner has than the Defender's
+   * hit power.
+   */
+  function truckWins(defender: Defender, contactSpeed: number): boolean {
+    if (contactSpeed >= tuning.bigHitThreshold) return false;
+    if (contactSpeed < tuning.tackleThreshold) return true;
+    const edge = (returner.truckPower / defender.hitPower) ** tuning.truckPowerWeight;
+    return truckContest() < tuning.truckBaseOdds * edge;
   }
 
   function muff(cause: MuffEvent['cause'], events: SimulationEvent[]) {
@@ -412,7 +442,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
 
   /** Who, if anyone, recovers the Loose Ball this step: the Returner first, so a tie is his. */
   function recoverLooseBall(events: SimulationEvent[]) {
-    const recoverer = [returner, ...defenders.filter((d) => !pancaked.has(d))].find((c) => withinReach(c.position()));
+    const recoverer = [returner, ...defenders.filter((d) => !knockedDown.has(d))].find((c) => withinReach(c.position()));
     if (!recoverer) {
       if (--looseBallStepsLeft <= 0) endReturn('muff', null, events);
       return;
@@ -467,7 +497,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
       // moves: a solid character stopped by the other would otherwise clip the closing speed.
       const closing = { returner: returner.velocity(), defenders: defenders.map((d) => d.velocity()) };
       // A ragdolled character is limp: its capsule neither moves nor takes control.
-      const juked = ragdolls ? null : returner.applyIntent(intent, STEP_SECONDS, GRAVITY);
+      const juked = ragdolls ? null : returner.applyIntent(intent, STEP_SECONDS, GRAVITY, phase === 'carrying');
       if (juked) events.push(juked);
       // The Kicking Team is released by the kick and covers it while the ball is live; once the
       // Return ends, everyone stands; a limp tackler or Pancaked Defender stays down.
@@ -564,6 +594,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
         result,
         bestReturn,
         blocks: blocks.map((b) => ({ blocker: b.blocker.movingBody.id, defender: b.defender.movingBody.id, outcome: b.outcome })),
+        truck: returner.trucking() ? 'trucking' : returner.truckCoolingDown() ? 'cooling-down' : 'ready',
       };
     },
     startNextReturn() {

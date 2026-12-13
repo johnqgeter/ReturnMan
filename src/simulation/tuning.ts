@@ -52,6 +52,29 @@ export interface Tuning {
   readonly jukeSeconds: number;
   /** Time from the start of a Juke until another Juke is accepted, in seconds. */
   readonly jukeCooldownSeconds: number;
+  /**
+   * How long a Truck lasts, in seconds: a Defender first touched in this window is decided by the
+   * Truck contest. Raise it to make Trucks easier to time.
+   */
+  readonly truckSeconds: number;
+  /** Fraction of his normal speed the Returner runs at during a Truck (no Juke or strafe then). Raise it to make Trucking cost less speed. */
+  readonly truckSpeedFactor: number;
+  /**
+   * Time from the end of a Truck window (or a winning Truck, which ends it) until another Truck is
+   * accepted, in seconds. Raise it to allow fewer Trucks.
+   */
+  readonly truckCooldownSeconds: number;
+  /** Chance (0 to 1) that a Truck wins between equally powerful players, when the contact is neither Bump nor Big Hit strength. Raise it to make Trucks win more. */
+  readonly truckBaseOdds: number;
+  /**
+   * How strongly power shifts a Truck's odds: the base odds are multiplied by (the Returner's Truck
+   * power / the Defender's hit power) to this power. 0 ignores power; raise it to make it matter more.
+   */
+  readonly truckPowerWeight: number;
+  /** How long the Returner stumbles after a winning Truck, in seconds. Raise it to make a win cost more time. */
+  readonly truckStumbleSeconds: number;
+  /** Fraction of his normal speed the Returner moves at while stumbling. Raise it to make the stumble milder. */
+  readonly truckStumbleSpeedFactor: number;
   /** Tallest ledge a character steps up without stopping, in metres. Higher lets them climb taller steps. */
   readonly maxStepHeight: number;
   /** Steepest slope the Returner can run up. */
@@ -265,6 +288,13 @@ export const DEFAULT_TUNING: Tuning = {
   jukeDistance: 1.8,
   jukeSeconds: 0.2,
   jukeCooldownSeconds: 1,
+  truckSeconds: 0.4,
+  truckSpeedFactor: 0.85,
+  truckCooldownSeconds: 1,
+  truckBaseOdds: 0.5,
+  truckPowerWeight: 2,
+  truckStumbleSeconds: 0.3,
+  truckStumbleSpeedFactor: 0.5,
   maxStepHeight: 0.3,
   maxSlopeDegrees: 40,
   kickDelaySeconds: 1.5,

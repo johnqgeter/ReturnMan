@@ -22,6 +22,8 @@ export type JukeRequest = 'left' | 'right' | 'none';
  *   optional, 0 when absent (clamped to [-1, 1]). Sprint does not speed it up.
  * - sprint: unlimited sprint while held and moving forward.
  * - juke: requested Juke this step; ignored while the previous Juke is cooling down.
+ * - truck: requested Truck this step; optional, false when absent. Only the ball carrier Trucks;
+ *   ignored during a Truck and its cooldown, so holding it never extends the window.
  */
 export interface ControlIntent {
   readonly heading: number;
@@ -29,6 +31,7 @@ export interface ControlIntent {
   readonly strafe?: number;
   readonly sprint: boolean;
   readonly juke: JukeRequest;
+  readonly truck?: boolean;
 }
 
 export const IDLE_INTENT: ControlIntent = { heading: 0, move: 0, strafe: 0, sprint: false, juke: 'none' };
@@ -84,7 +87,7 @@ export interface WorldSnapshot {
    * Team: the Defenders on Lanes ('defender-1' and up, left to right across the field) and the
    * kicker ('kicker'), and the Blockers ('blocker-1' and up: the front row left to right, then the
    * back row). From a Tackle until the next Return starts, the Returner and the tackler are
-   * also ragdolls (ADR 0003), as is each Pancaked Defender from his Pancake; the parts appear as
+   * also ragdolls (ADR 0003), as is each Pancaked or trucked Defender from his Pancake or Truck; the parts appear as
    * '<character>/<part>': head, torso, pelvis,
    * upper-arm-left/right, lower-arm-left/right, hand-left/right, upper-leg-left/right,
    * lower-leg-left/right and foot-left/right. Meanwhile the character's own body stays listed,
@@ -116,7 +119,11 @@ export interface WorldSnapshot {
    */
   readonly bestReturn: number | null;
   /** The Blocks in progress, each a Blocker and the Defender he has locked up. */
-  readonly blocks: readonly BlockSnapshot[];
+  readonly blocks: readonly BlockSnapshot[];  /**
+   * The Returner's Truck: 'trucking' during the window, 'cooling-down' after it until another
+   * Truck is accepted, otherwise 'ready' (a request still needs the Returner to be carrying).
+   */
+  readonly truck: 'ready' | 'trucking' | 'cooling-down';
 }
 
 /**
@@ -258,6 +265,19 @@ export interface PancakeEvent {
   readonly defender: BodyId;
 }
 
+/**
+ * A Defender first touched the ball carrier during a Truck window, and the Truck contest decided
+ * it: contact of Big Hit strength always beats the Truck, contact below Tackle strength always
+ * loses to it, anything between is seeded odds weighted by Truck power over hit power. 'won': the
+ * Defender goes limp as a proxy ragdoll (ADR 0003), out of the Return like a Pancaked Defender,
+ * and the Returner stumbles for `tuning.truckStumbleSeconds`. 'lost': followed by a 'tackle'.
+ */
+export interface TruckEvent extends DefenderContact {
+  readonly type: 'truck';
+  readonly defender: BodyId;
+  readonly outcome: 'won' | 'lost';
+}
+
 /** The Return is over; the phase is now 'ended' until the next Return is started. */
 export interface ReturnEndedEvent extends ReturnResult {
   readonly type: 'return-ended';
@@ -276,6 +296,7 @@ export type SimulationEvent =
   | BlockEvent
   | ShedEvent
   | PancakeEvent
+  | TruckEvent
   | ReturnEndedEvent;
 
 /** Port for persisting the best Return across sessions. */

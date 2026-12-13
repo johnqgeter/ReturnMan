@@ -25,16 +25,23 @@ const DEGREES = Math.PI / 180;
 export interface Returner {
   /**
    * Moves the capsule for one step according to the intent. Call before the world steps.
-   * Returns the Juke started this step, if any.
+   * Returns the Juke started this step, if any. A Truck request starts a Truck only while
+   * `carrying` and neither Trucking nor cooling down from one.
    */
-  applyIntent(intent: ControlIntent, stepSeconds: number, gravity: number): JukedEvent | null;
+  applyIntent(intent: ControlIntent, stepSeconds: number, gravity: number, carrying: boolean): JukedEvent | null;
+  /** True while the most recent step was in a Truck window. */
+  trucking(): boolean;
+  /** True after a Truck window until another Truck is accepted. */
+  truckCoolingDown(): boolean;
+  /** A winning Truck: the window ends and the Returner stumbles for `tuning.truckStumbleSeconds`. */
+  stumble(stepSeconds: number): void;
   /**
    * Starts a Bump's shove: over the next `tuning.bumpPushSeconds` the Returner is moved
    * `tuning.bumpPushDistance` along `direction` (a horizontal unit vector), on top of their own
    * movement, through the character controller.
    */
   shove(direction: { x: number; z: number }, stepSeconds: number): void;
-  /** Puts the Returner back at the start spot, standing still, facing downfield, no Juke pending. */
+  /** Puts the Returner back at the start spot, standing still, facing downfield, no Juke or Truck pending. */
   reset(): void;
   /** Capsule centre after the most recent world step. */
   position(): Vec3;
@@ -76,14 +83,30 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
   // An active Bump shove: the per-step displacement and the steps it still applies.
   let shoveStep = { x: 0, z: 0 };
   let shoveStepsLeft = 0;
+  // A Truck: whether the latest step was in its window, the window steps still to come, and,
+  // once the window is over, the steps until another Truck is accepted.
+  let trucking = false;
+  let truckStepsLeft = 0;
+  let truckCooldownStepsLeft = 0;
+  let stumbleStepsLeft = 0;
 
   return {
-    applyIntent(intent, stepSeconds, gravity) {
+    applyIntent(intent, stepSeconds, gravity, carrying) {
+      if (truckCooldownStepsLeft > 0) truckCooldownStepsLeft--;
+      if (intent.truck && carrying && truckStepsLeft === 0 && truckCooldownStepsLeft === 0) {
+        truckStepsLeft = Math.max(1, Math.round(tuning.truckSeconds / stepSeconds));
+      }
+      trucking = truckStepsLeft > 0;
+      if (trucking && --truckStepsLeft === 0) truckCooldownStepsLeft = Math.round(tuning.truckCooldownSeconds / stepSeconds);
+      const stumbling = stumbleStepsLeft > 0;
+      if (stumbling) stumbleStepsLeft--;
+      const pace = ratingSpeed * (trucking ? tuning.truckSpeedFactor : stumbling ? tuning.truckStumbleSpeedFactor : 1);
       const move = Math.max(-1, Math.min(1, intent.move));
-      const forwardSpeed = (intent.sprint ? tuning.sprintSpeed : tuning.runSpeed) * ratingSpeed;
-      let speed = move >= 0 ? move * forwardSpeed : move * tuning.backpedalSpeed * ratingSpeed;
-      const strafe = Math.max(-1, Math.min(1, intent.strafe ?? 0));
-      let strafeSpeed = strafe * tuning.strafeSpeed * ratingSpeed;
+      const forwardSpeed = (intent.sprint ? tuning.sprintSpeed : tuning.runSpeed) * pace;
+      let speed = move >= 0 ? move * forwardSpeed : move * tuning.backpedalSpeed * pace;
+      // Shoulder down, he can't strafe or Juke.
+      const strafe = trucking ? 0 : Math.max(-1, Math.min(1, intent.strafe ?? 0));
+      let strafeSpeed = strafe * tuning.strafeSpeed * pace;
       // A diagonal is no faster than the faster of its two parts.
       const cap = Math.max(Math.abs(speed), Math.abs(strafeSpeed));
       const combined = Math.hypot(speed, strafeSpeed);
@@ -96,7 +119,7 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       let juked: JukedEvent | null = null;
       const jukeSteps = Math.max(1, Math.round(tuning.jukeSeconds / stepSeconds));
       if (jukeCooldownStepsLeft > 0) jukeCooldownStepsLeft--;
-      if (intent.juke !== 'none' && jukeCooldownStepsLeft === 0) {
+      if (intent.juke !== 'none' && jukeCooldownStepsLeft === 0 && !trucking) {
         jukeSide = intent.juke === 'right' ? 1 : -1;
         jukeStepsLeft = jukeSteps;
         jukeCooldownStepsLeft = Math.round(tuning.jukeCooldownSeconds / stepSeconds);
@@ -133,6 +156,14 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       velocity = { x: moved.x / stepSeconds, y: moved.y / stepSeconds, z: moved.z / stepSeconds };
       return juked;
     },
+    trucking: () => trucking,
+    truckCoolingDown: () => truckCooldownStepsLeft > 0,
+    stumble(stepSeconds) {
+      trucking = false;
+      truckStepsLeft = 0;
+      truckCooldownStepsLeft = Math.round(tuning.truckCooldownSeconds / stepSeconds);
+      stumbleStepsLeft = Math.round(tuning.truckStumbleSeconds / stepSeconds);
+    },
     shove(direction, stepSeconds) {
       shoveStepsLeft = Math.max(1, Math.round(tuning.bumpPushSeconds / stepSeconds));
       const each = tuning.bumpPushDistance / shoveStepsLeft;
@@ -148,6 +179,10 @@ export function createReturner(rapier: Rapier, world: RAPIER.World, tuning: Tuni
       jukeStepsLeft = 0;
       jukeCooldownStepsLeft = 0;
       shoveStepsLeft = 0;
+      trucking = false;
+      truckStepsLeft = 0;
+      truckCooldownStepsLeft = 0;
+      stumbleStepsLeft = 0;
     },
     position: () => ({ ...body.translation() }),
     heading: () => heading,

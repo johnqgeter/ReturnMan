@@ -25,19 +25,24 @@ export interface StepTimes {
   readonly peakRagdolls: number;
 }
 
-/** Catches the kick, then runs straight downfield into the coverage. */
-function catchAndRun(approach: (s: WorldSnapshot) => ControlIntent) {
-  return (snapshot: WorldSnapshot): ControlIntent =>
-    snapshot.phase === 'carrying' ? { heading: 0, move: 1, sprint: false, juke: 'none' } : approach(snapshot);
+const RUN_DOWNFIELD: ControlIntent = { heading: 0, move: 1, sprint: false, juke: 'none' };
+
+/** Catches the kick, then carries it with `carry` (by default straight downfield into the coverage). */
+function catchAndRun(approach: (s: WorldSnapshot) => ControlIntent, carry: ControlIntent) {
+  return (snapshot: WorldSnapshot): ControlIntent => (snapshot.phase === 'carrying' ? carry : approach(snapshot));
 }
 
 /**
  * Plays one unmeasured warm-up Return (JIT, physics allocation), then `returns` full Returns, each
  * followed by a few seconds of ragdolls settling, timing only `sim.step`.
  */
-export async function measureReturns(options: Omit<SimulationOptions, 'storage'>, returns = 5): Promise<StepTimes> {
+export async function measureReturns(
+  options: Omit<SimulationOptions, 'storage'>,
+  carry = RUN_DOWNFIELD,
+  returns = 5,
+): Promise<StepTimes> {
   const sim = await createSimulation({ ...options, storage: createInMemoryBestReturnStore() });
-  const control = catchAndRun(approachTheBall());
+  const control = catchAndRun(approachTheBall(), carry);
   const times: number[] = [];
   const endReasons: ReturnEndReason[] = [];
   let peakRagdollParts = 0;
