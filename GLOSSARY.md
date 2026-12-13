@@ -126,6 +126,13 @@ _Avoid_: Huge hit, highlight
 A sharp sideways cut to the left or right, used to make a Defender miss.
 _Avoid_: Strafe, sidestep, cut
 
-**Dive**:
-A forward lunge to the ground. It does not end the Return unless a Defender touches the Returner.
-_Avoid_: Jump, slide
+**Truck**:
+The Returner lowering his shoulder to run through a Defender. A Truck that wins knocks the Defender down for the rest of the Return; one that loses is a Tackle.
+_Avoid_: Stiff arm, Dive
+
+**Hit power**:
+A Defender's force in contact, from his strength and speed Ratings.
+_Avoid_: Tackle rating, hit strength
+
+**Truck power**:
+The Returner's force in a Truck, from his strength and speed Ratings; the same idea as hit power, named for the Returner.
