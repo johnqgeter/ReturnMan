@@ -25,14 +25,14 @@ const SPEED_SMOOTHING = 10;
 /** Speeds above this between two frames are teleports (a new Return), not running. */
 const TELEPORT_SPEED = 30;
 /**
- * The Truck's shoulder dip at its peak (mid-window): the spine's forward pitch and its twist to
- * lead with the right shoulder, both in degrees and split evenly over Spine, Spine1 and Spine2,
- * and how far the hips drop, in metres. Raise them for a deeper dip. With no leg IK a hip drop
- * sinks the feet into the turf by the same amount, so it stays about a shoe sole.
+ * The Truck's dip at its peak (mid-window): the spine's forward pitch and its twist to lead with
+ * the right shoulder, both in degrees and split evenly over Spine, Spine1 and Spine2, and how far
+ * the hips drop, in metres. The legs bend at the knees (IK) to keep the feet where the run clip
+ * put them. Raise them for a deeper dip.
  */
-const TRUCK_PITCH_DEGREES = 25;
-const TRUCK_TWIST_DEGREES = 10;
-const TRUCK_HIPS_DROP = 0.04;
+const TRUCK_PITCH_DEGREES = 35;
+const TRUCK_TWIST_DEGREES = 20;
+const TRUCK_HIPS_DROP = 0.2;
 /** Time to ease upright from a full dip when a winning Truck ends the window early, seconds. */
 const TRUCK_EASE_SECONDS = 0.1;
 /** Time over which the skeleton blends from its last animated pose onto the ragdoll, seconds. */
@@ -207,6 +207,13 @@ export function createCharacterView(model: CharacterModel, tint: CharacterTint):
   }));
 
   const hips = bones.get('mixamorigHips');
+  const legs = (['Left', 'Right'] as const).map((side) => ({
+    side: side === 'Left' ? 1 : -1,
+    upper: bones.get(`mixamorig${side}UpLeg`),
+    lower: bones.get(`mixamorig${side}Leg`),
+    foot: bones.get(`mixamorig${side}Foot`),
+    planted: new THREE.Vector3(),
+  }));
   const spine = ['Spine', 'Spine1', 'Spine2'].flatMap((name) => bones.get(`mixamorig${name}`) ?? []);
   // The dip shown, 0 to 1: it follows sin(π × truckProgress) but eases down when the window ends early.
   let dip = 0;
@@ -248,16 +255,26 @@ export function createCharacterView(model: CharacterModel, tint: CharacterTint):
   }
 
   /**
-   * Leans the freshly animated pose into the Truck: the mixer rewrites the bones every update, so
-   * this applies the whole dip anew each frame rather than accumulating.
+   * Leans the freshly animated pose into the Truck, bending at the knees and hips and lowering the
+   * shoulder: the mixer rewrites the bones every update, so this applies the whole dip anew each
+   * frame rather than accumulating.
    */
   function dipShoulder(weight: number) {
     root.updateMatrixWorld(true);
     if (hips?.parent) {
+      for (const leg of legs) leg.foot?.getWorldPosition(leg.planted);
       hips.getWorldPosition(scratch.target);
       scratch.target.y -= TRUCK_HIPS_DROP * weight;
       hips.position.copy(hips.parent.worldToLocal(scratch.target));
       hips.updateWorldMatrix(false, true);
+      // Bend at the knees so the feet stay where the run clip planted them; knees point forward.
+      for (const leg of legs) {
+        if (!leg.upper || !leg.lower || !leg.foot) continue;
+        const pole = leg.upper
+          .getWorldPosition(new THREE.Vector3())
+          .add(new THREE.Vector3(leg.side * 0.1, 0, 1).applyQuaternion(root.quaternion));
+        solveTwoBoneIk(leg.upper, leg.lower, leg.foot, leg.planted, pole);
+      }
     }
     // Each spine bone's share, about the character's left (+x, so +y tips forward) and up (+y, so
     // the right shoulder comes forward), carried into world space.
