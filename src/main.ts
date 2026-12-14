@@ -23,6 +23,7 @@ async function boot() {
     createSimulation({
       seed: Math.floor(Math.random() * 2 ** 31),
       storage: createLocalStorageBestReturnStore(),
+      difficulty: settings.difficulty,
       tuning: {
         ...(settings.defenders ? {} : { kickingTeamSize: 0 }),
         ...(settings.blockers ? {} : { blockerCount: 0 }),
@@ -47,11 +48,14 @@ async function boot() {
   });
   input.setSensitivity(settings.mouseSensitivity);
   const settingsPanel = createSettingsPanel(settings, (next) => {
-    const teamsChanged = next.defenders !== settings.defenders || next.blockers !== settings.blockers;
+    const teamsChanged =
+      next.defenders !== settings.defenders ||
+      next.blockers !== settings.blockers ||
+      next.difficulty !== settings.difficulty;
     settings = next;
     input.setSensitivity(settings.mouseSensitivity);
     perfOverlay.setVisible(settings.perfOverlay);
-    // Toggling the Defenders or the Blockers rebuilds the simulation with a fresh Return (testing aid).
+    // Changing the Difficulty or toggling the Defenders or the Blockers rebuilds the simulation with a fresh Return (testing aid).
     if (teamsChanged) {
       void newSimulation().then((rebuilt) => {
         simulation = rebuilt;

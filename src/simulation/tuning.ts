@@ -25,6 +25,35 @@ export interface Ratings {
   readonly strength: number;
 }
 
+/** A preset of how good the Kicking Team is; Seasons will set it per opponent. */
+export type Difficulty = 'rookie' | 'veteran' | 'hall-of-fame';
+
+/**
+ * Each Difficulty's multipliers on the Kicking Team: its Team Profile's speed and strength means
+ * (strength also lowers hit power and Block wins) and the Defenders' turn rate. The tuning as it
+ * stands is Hall of Fame. Speed stays close to 1 because a few percent of top speed decides
+ * whether they catch the Returner; lower a factor for an easier preset.
+ */
+export const DIFFICULTIES: Record<Difficulty, { speed: number; strength: number; turnRate: number }> = {
+  rookie: { speed: 0.92, strength: 0.8, turnRate: 0.8 },
+  veteran: { speed: 0.96, strength: 0.9, turnRate: 0.9 },
+  'hall-of-fame': { speed: 1, strength: 1, turnRate: 1 },
+};
+
+/** `tuning` with the Difficulty's multipliers applied to the Kicking Team. */
+export function withDifficulty(tuning: Tuning, difficulty: Difficulty): Tuning {
+  const factor = DIFFICULTIES[difficulty];
+  const { speed, strength } = tuning.kickingTeamProfile;
+  return {
+    ...tuning,
+    kickingTeamProfile: {
+      speed: { ...speed, mean: speed.mean * factor.speed },
+      strength: { ...strength, mean: strength.mean * factor.strength },
+    },
+    defenderTurnRateDegreesPerSecond: tuning.defenderTurnRateDegreesPerSecond * factor.turnRate,
+  };
+}
+
 /** A Defender's hit power, or the Returner's Truck power, from his Ratings (see `hitPowerStrengthWeight`). */
 export function hitPower(ratings: Ratings, tuning: Tuning): number {
   return tuning.hitPowerStrengthWeight * ratings.strength + tuning.hitPowerSpeedWeight * ratings.speed;

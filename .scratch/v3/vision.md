@@ -15,6 +15,7 @@ Captured from the user's own description; nothing here is decided beyond what th
 
 - The player works through a season of premade teams, each with different attributes and Lane structures.
 - A game is won by scoring the game-winning touchdown (with the scoring above, field goal range can also decide it).
+- Difficulty presets (Rookie, Veteran, Hall of Fame) scale the Kicking Team's speed, strength and turn rate; Seasons can set one per opponent. Already built on the playtest branch as a Settings dropdown (Hall of Fame = the tuning as it stands).
 - Later, in the art pass: a HUD styled like a live NFL broadcast, with a score bug.
 
 ## Mode 2: Head to Head

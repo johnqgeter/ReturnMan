@@ -3,6 +3,8 @@
  * rebuild the simulation with or without the Kicking Team or the Blockers), their
  * local-storage persistence, and the settings panel shown while the mouse is released.
  */
+import { DIFFICULTIES, type Difficulty } from '../simulation';
+
 export interface Settings {
   /** Show the Landing Marker ring. Hiding it changes nothing in the simulation. */
   landingMarker: boolean;
@@ -12,15 +14,23 @@ export interface Settings {
   defenders: boolean;
   /** Include the Blockers. Off is a testing aid for trying out the coverage with no blocking. */
   blockers: boolean;
+  /** How good the Kicking Team is (restarts the Return when changed). */
+  difficulty: Difficulty;
   /** Keep the performance overlay (also toggled with F3) on from page load. */
   perfOverlay: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { landingMarker: true, mouseSensitivity: 1, defenders: true, blockers: true, perfOverlay: false };
+export const DEFAULT_SETTINGS: Settings = { landingMarker: true, mouseSensitivity: 1, defenders: true, blockers: true, difficulty: 'veteran', perfOverlay: false };
 export const MIN_SENSITIVITY = 0.25;
 export const MAX_SENSITIVITY = 3;
 
 const KEY = 'returnman.settings';
+
+const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  rookie: 'Rookie',
+  veteran: 'Veteran',
+  'hall-of-fame': 'Hall of Fame',
+};
 
 function clampSensitivity(value: number): number {
   return Math.max(MIN_SENSITIVITY, Math.min(MAX_SENSITIVITY, value));
@@ -45,6 +55,10 @@ export function loadSettings(): Settings {
         : DEFAULT_SETTINGS.mouseSensitivity,
     defenders: typeof saved.defenders === 'boolean' ? saved.defenders : DEFAULT_SETTINGS.defenders,
     blockers: typeof saved.blockers === 'boolean' ? saved.blockers : DEFAULT_SETTINGS.blockers,
+    difficulty:
+      typeof saved.difficulty === 'string' && saved.difficulty in DIFFICULTIES
+        ? (saved.difficulty as Difficulty)
+        : DEFAULT_SETTINGS.difficulty,
     perfOverlay: typeof saved.perfOverlay === 'boolean' ? saved.perfOverlay : DEFAULT_SETTINGS.perfOverlay,
   };
 }
@@ -112,6 +126,14 @@ export function createSettingsPanel(
   });
   sensRow.append('Mouse sensitivity ', sens, sensValue);
 
+  const difficultyRow = document.createElement('label');
+  difficultyRow.className = 'settings-row';
+  const difficulty = document.createElement('select');
+  for (const [value, label] of Object.entries(DIFFICULTY_LABELS)) difficulty.add(new Option(label, value));
+  difficulty.value = settings.difficulty;
+  difficulty.addEventListener('change', () => update({ difficulty: difficulty.value as Difficulty }));
+  difficultyRow.append('Difficulty ', difficulty, ' (restarts the Return)');
+
   const defendersRow = document.createElement('label');
   defendersRow.className = 'settings-row';
   const defenders = document.createElement('input');
@@ -136,6 +158,6 @@ export function createSettingsPanel(
   perf.addEventListener('change', () => update({ perfOverlay: perf.checked }));
   perfRow.append(perf, ' Performance overlay (F3); hitches over 100 ms are also logged to the console');
 
-  panel.append(title, markerRow, sensRow, defendersRow, blockersRow, perfRow);
+  panel.append(title, difficultyRow, markerRow, sensRow, defendersRow, blockersRow, perfRow);
   return { element: panel };
 }

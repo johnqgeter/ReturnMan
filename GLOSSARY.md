@@ -28,6 +28,10 @@ _Avoid_: Receiving team, offense
 The set of Ratings and tendencies a team's players are drawn from, so that different teams can play differently.
 _Avoid_: Team stats, difficulty
 
+**Difficulty**:
+A preset of how good the Kicking Team is: Rookie, Veteran or Hall of Fame. Easier presets make the Defenders slower, weaker and slower to turn.
+_Avoid_: Level, skill setting
+
 **Rating**:
 One of a player's strengths drawn from their Team Profile, such as speed or blocking strength.
 _Avoid_: Stat, attribute, level

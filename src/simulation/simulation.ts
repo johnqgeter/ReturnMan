@@ -12,7 +12,7 @@ import { between, createRandom } from './random';
 import { createSnapshotRecorder } from './recorder';
 import { CHARACTER_HALF_HEIGHT, CHARACTER_RADIUS, createReturner } from './returner';
 import { returnYards } from './scoring';
-import { DEFAULT_TUNING, type Ratings, type RatingSpread, type TeamProfile, type Tuning } from './tuning';
+import { DEFAULT_TUNING, withDifficulty, type Difficulty, type Ratings, type RatingSpread, type TeamProfile, type Tuning } from './tuning';
 import type {
   BestReturnStore,
   BlockOutcome,
@@ -58,6 +58,8 @@ export interface SimulationOptions {
   readonly storage: BestReturnStore;
   /** Overrides for the default tuning configuration. */
   readonly tuning?: Partial<Tuning>;
+  /** How good the Kicking Team is, applied on top of the tuning; Hall of Fame (the tuning as is) when absent. */
+  readonly difficulty?: Difficulty;
   /** Optional static geometry on top of the flat field. */
   readonly terrain?: readonly TerrainBlock[];
 }
@@ -93,7 +95,7 @@ export async function createSimulation(options: SimulationOptions): Promise<Simu
   rapierReady ??= RAPIER.init();
   await rapierReady;
 
-  const tuning: Tuning = { ...DEFAULT_TUNING, ...options.tuning };
+  const tuning = withDifficulty({ ...DEFAULT_TUNING, ...options.tuning }, options.difficulty ?? 'hall-of-fame');
   const world = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 });
   world.timestep = STEP_SECONDS;
   // Twice Rapier's default, so the ragdolls' joints hold their limits when the bodies pile up.
