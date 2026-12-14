@@ -53,8 +53,8 @@ async function contactStrength(difficulty?: Difficulty) {
 }
 
 describe('Difficulty', () => {
-  it('Hall of Fame is the tuning as it stands, and the default', async () => {
-    expect(DIFFICULTIES['hall-of-fame']).toEqual({ speed: 1, strength: 1, turnRate: 1, pancakeOdds: 1 });
+  it('Hall of Fame keeps the Defenders as tuned, and is the default', async () => {
+    expect(DIFFICULTIES['hall-of-fame']).toMatchObject({ speed: 1, strength: 1, turnRate: 1 });
     expect(await topSpeed('hall-of-fame')).toBeCloseTo(await topSpeed(), 5);
   });
 

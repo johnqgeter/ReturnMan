@@ -31,15 +31,15 @@ export type Difficulty = 'rookie' | 'veteran' | 'hall-of-fame';
 /**
  * Each Difficulty's multipliers on the Kicking Team: its Team Profile's speed and strength means
  * (strength also lowers hit power and Block wins), the Defenders' turn rate, and the odds of a
- * Block being a Pancake. The tuning as it stands is Hall of Fame. Speed stays close to 1 because a
+ * Block being a Pancake. Hall of Fame leaves the Defenders as tuned. Speed stays close to 1 because a
  * few percent of top speed decides whether they catch the Returner; lower a factor for an easier
  * preset. `pancakeOdds` is separate from strength because strength alone moves Pancakes only
  * ~1.6× at Rookie; raising `blockStrengthWeight` instead would make them swing wildly per player.
  */
 export const DIFFICULTIES: Record<Difficulty, { speed: number; strength: number; turnRate: number; pancakeOdds: number }> = {
-  rookie: { speed: 0.90, strength: 0.78, turnRate: 0.78, pancakeOdds: 3.3 },
-  veteran: { speed: 0.94, strength: 0.88, turnRate: 0.88, pancakeOdds: 2.2 },
-  'hall-of-fame': { speed: 1, strength: 1, turnRate: 1, pancakeOdds: 1 },
+  rookie: { speed: 0.90, strength: 0.78, turnRate: 0.78, pancakeOdds: 3.0 },
+  veteran: { speed: 0.94, strength: 0.88, turnRate: 0.88, pancakeOdds: 2.5 },
+  'hall-of-fame': { speed: 1, strength: 1, turnRate: 1, pancakeOdds: 1.5 },
 };
 
 /** `tuning` with the Difficulty's multipliers applied to the Kicking Team. */
